@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { VERSES, verseById } from '../verses.js';
 import { FORMATS, PILLARS, formatById, hookStyleById, pillarById } from '../formats.js';
 import { withKeys } from './keypool.js';
+import { POSES, POSE_HELP, finishCartoonScript, isPose } from './cartoon.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -62,7 +63,13 @@ export function validateScript(s) {
       show: String(l.show || '').trim(),
       visual: String(l.visual || '').trim(),
       image: String(l.image || '').trim(),
-      who: Array.isArray(l.who) ? l.who.map(String).filter(Boolean) : [], // characters in this picture (Script Pack)
+      // cartoon formats only (empty for the story formats): mascot pose, empty-background prompt, numbered sticker, short badge
+      pose: isPose(String(l.pose || '').trim().toLowerCase()) ? String(l.pose).trim().toLowerCase() : '',
+      scene: String(l.scene || '').trim().slice(0, 400),
+      item: Number(l.item) > 0 ? Math.min(12, Math.round(Number(l.item))) : 0,
+      tag: String(l.tag || '').trim().slice(0, 30),
+      badge: String(l.badge || '').trim().replace(/\*/g, '').slice(0, 28),
+      cap: String(l.cap || ''), // the writer's own Devanagari line WITH the *key word* marked (cartoon captions)
     }))
     .filter((l) => l.show || l.speak);
   if (lines.length < 5 || lines.length > 60) throw new Error(`lines count invalid: ${lines.length}`);
@@ -83,12 +90,11 @@ export function validateScript(s) {
     cta: String(s.cta || 'Follow for daily Gita wisdom').trim(),
     caption: String(s.caption || '').trim(),
     hashtags: (Array.isArray(tags) ? tags : String(tags).split(/[\s,]+/)).filter(Boolean).map((h) => String(h).replace(/^#?/, '#')).slice(0, 12),
-    ...(s.pack ? { pack: s.pack } : {}), // Script Pack settings (look, characters, music) survive every edit / re-save
   };
 }
 export const toApiShape = (s) => ({
   format_id: s.formatId, verse_id: s.verseId, grounding_id: s.groundingId, target_sec: s.targetSec, hook_text: s.hookText, lines: s.lines, shlok_line_index: s.shlokLineIndex,
-  cta: s.cta, caption: s.caption, hashtags: s.hashtags, pillar: s.pillar, hook_style: s.hookStyle, pack: s.pack,
+  cta: s.cta, caption: s.caption, hashtags: s.hashtags, pillar: s.pillar, hook_style: s.hookStyle,
 });
 
 const HOOK_STYLES = [
@@ -226,10 +232,32 @@ const ownLine = (l) => {
 };
 
 /** The creator pasted their own script (Hinglish). Keep their words, add structure/visuals. */
-export async function scriptFromText(text, topic, format = 'short') {
+export async function scriptFromText(text, topic, format = 'short', formatId = '') {
   const clean = String(text || '').trim();
   if (clean.length < 40) throw new Error('Script bahut chhoti hai');
   const imageRules = '"image" = English AI-image prompt for that line (concrete scene + light + mood, 15-30 words, no close-up faces, prefer silhouettes/hands/symbolic objects/landscapes, no text), "visual" = 2-4 word stock search.';
+  const cfmt = formatById(formatId);
+  if (format !== 'long' && cfmt?.cartoon) { // the creator's own script for a CARTOON reel: words stay, structure (poses, backgrounds, numbered items) is added
+    const prompt = `The creator wrote this script for a bright CARTOON explainer reel about ${topic ? `"${topic}"` : 'Krishna / Mahabharat / a temple'} (format "${cfmt.label}") with a cartoon Bal-Krishna mascot. KEEP THEIR WORDS AND THEIR ORDER; only fix obvious typos and split into short lines (ONE fact per line, max 12 words). Keep each line in the script the creator used (Devanagari / Roman / mixed); never translate. Wrap 1 key word per line in *asterisks*.
+SCRIPT:
+${clean}
+
+For every line add:
+- "pose": ONE of ${POSES.map((p) => `${p} (${POSE_HELP[p]})`).join(' | ')}. At least 4 different poses, never the same pose in 3 lines in a row.
+- "scene": English prompt (15-30 words) for the BACKGROUND picture of that line: a flat cartoon PLACE with objects, light and colour mood. EMPTY: NO people, NO children, NO faces, NO Krishna, NO silhouettes. Every line a different place / object / colour. No text in the picture.
+- "badge": optional, max 3 words, a punchy sticker for the most surprising line of an item (max 4 in the video), else "".
+${cfmt.list ? '- "item": number of the list item (1..N) the line belongs to; the title line and the closing lines get 0; every item has 2 (at most 3) consecutive lines.' : '- "item": always 0.'}
+"hook_text" = big on-screen title, max 7 words, DEVANAGARI. "cta" = max 6 words, Devanagari + English, makes people comment.
+Return JSON ONLY: { "format_id": "${cfmt.id}", "hook_text": "...", "lines": [ { "text": "...", "pose": "shock", "scene": "...", "item": 0, "badge": "", "visual": "2-4 word stock search" } ], "cta": "...", "caption": "1-2 line post caption ending with a question", "hashtags": ["#krishna"] }`;
+    const raw = await callGemini({ contents: asContents(prompt), temperature: 0.3 });
+    raw.format_id = cfmt.id;
+    raw.lines = (raw.lines || []).map((l) => ({ ...l, ...ownLine(l), text: undefined }));
+    const s = validateScript(raw);
+    s.lines.forEach((l) => { if (!l.visual) l.visual = topic || 'temple'; if (/\*/.test(l.speak)) l.cap = l.speak; });
+    finishCartoonScript(s, cfmt);
+    await ensureVoiceText(s).catch(() => {}); // Roman caption / Devanagari voice text (retried when the video is made)
+    return s;
+  }
   if (format !== 'long') {
     const prompt = `The creator wrote this Hinglish script for a ${topic ? `short video about "${topic}"` : 'short video'} (Bhagavad Gita channel). KEEP THEIR WORDS AND STYLE; only fix obvious typos, split into short lines (max 12 words each) and add structure. Wrap 1 key word per line in *asterisks* for emphasis.
 SCRIPT:
@@ -418,13 +446,14 @@ export async function generateWeekTopics({ slots, avoid = [], brief = '' }) {
   if (!slots.length) return [];
   const list = slots.map((sl, i) => {
     const f = formatById(sl.formatId), p = pillarById(sl.pillar);
+    if (f.cartoon) return `${i + 1}. CARTOON format "${f.label}" - ${f.desc}\n   TOPIC STYLE: ${f.topicStyle}. (No pillar for this slot. Give a title like \"Jagannath Puri ke 7 raaz\" or \"Krishna ne makhan chori kyun ki?\", max 8 words, a DIFFERENT subject every time.)`;
     return `${i + 1}. format "${f.label}" - ${f.desc}${p ? `\n   PILLAR "${p.label}": ${p.desc}. Possible angles (inspiration only): ${p.angles.join('; ')}` : ''}`;
   }).join('\n');
-  const prompt = `Plan content for a Hindi/Hinglish channel "Bhagavad Gita For Modern Problems" (young Indian audience, 18-35, 25-40 second reels). The channel talks about ONLY 3 pillars: ${PILLARS.map((p) => p.label).join(' | ')}. Every topic must sit inside the PILLAR of its slot; the Gita idea only appears inside the story.
-${brief ? `THE CREATOR'S BRIEF FOR THIS PERIOD (follow it): ${brief}\n` : ''}Give exactly ${slots.length} topics, one per numbered slot, each one fitting the slot's FORMAT and PILLAR:
+  const prompt = `Plan content for a Hindi/Hinglish channel \"Bhagavad Gita For Modern Problems\" (young Indian audience, 18-35, 25-60 second reels). The story slots talk about ONLY 3 pillars: ${PILLARS.map((p) => p.label).join(' | ')}. Every story topic must sit inside the PILLAR of its slot; the Gita idea only appears inside the story. CARTOON slots are different: they are Krishna / Mahabharat / mandir wonder videos and ignore the pillars.
+${brief ? `THE CREATOR'S BRIEF FOR THIS PERIOD (follow it): ${brief}\n` : ''}Give exactly ${slots.length} topics, one per numbered slot, each one fitting the slot's FORMAT (and PILLAR for story slots):
 ${list}
-Rules: a topic is ONE specific situation a viewer instantly recognises as their own (max 8 words), with a concrete detail (a time, a number, an object, a person), e.g. "Raat 2 baje purani chat padhna", "11 resume, zero reply", "Dost ki offer letter dekhi", "Usne block kar diya". Not an abstract theme ("anxiety", "success"). All topics must differ from each other and from: ${avoid.slice(-80).join(', ') || 'none'}. You may make AT MOST ONE topic a sequel of a strong recent topic written as "Original topic - Part 2".
-Return JSON ONLY: { "topics": ["...", "..."] } with exactly ${slots.length} strings in the same order.`;
+Rules for STORY slots: a topic is ONE specific situation a viewer instantly recognises as their own (max 8 words), with a concrete detail (a time, a number, an object, a person), e.g. \"Raat 2 baje purani chat padhna\", \"11 resume, zero reply\", \"Dost ki offer letter dekhi\", \"Usne block kar diya\". Not an abstract theme (\"anxiety\", \"success\"). All topics must differ from each other and from: ${avoid.slice(-80).join(', ') || 'none'}. You may make AT MOST ONE topic a sequel of a strong recent topic written as \"Original topic - Part 2\".
+Return JSON ONLY: { \"topics\": [\"...\", \"...\"] } with exactly ${slots.length} strings in the same order.`;
   const o = await callGemini({ contents: asContents(prompt), temperature: 1 });
   return (o.topics || []).map((t) => String(t).trim());
 }

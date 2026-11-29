@@ -4,27 +4,36 @@ import {
 } from 'remotion';
 import { Background } from './Background';
 import { devanagari, poppins } from './fonts';
+import { ToonOverlay } from './Toon';
+import { ToonBackdrop } from './ToonBackdrop';
+import type { Backdrop } from './ToonBackdrop';
+import type { Pose } from './mascotArt';
 import { TEMPLATES, Palette } from './templates';
 
 export type Word = { text: string; emph: boolean; start: number; end: number };
 export type Line = { start: number; end: number; words: Word[] };
 export type AudioSeg = { url: string; start: number; duration: number; rate: number };
-// zoom / x / y = the editor's manual framing of the picture (zoom 1 = normal, x / y in pixels of the video); motion 'none' = no camera move
-export type Scene = { type: 'video' | 'image' | 'none'; url: string; start: number; end: number; trim: number; motion: 'in' | 'out' | 'left' | 'right' | 'up' | 'none'; zoom?: number; x?: number; y?: number };
+export type Scene = {
+  type: 'video' | 'image' | 'none'; url: string; start: number; end: number; trim: number; motion: 'in' | 'out' | 'left' | 'right' | 'up';
+  /** cartoon reels only: mascot pose + side, number sticker text ("रहस्य #3"), short badge text */
+  pose?: Pose; side?: 'left' | 'right'; tag?: string; badge?: string;
+  /** built-in vector background used when no AI picture exists */
+  bg?: Backdrop;
+};
 export type Shlok = { sanskrit: string; reference: string; from: number; to: number };
 export type Chapter = { at: number; title: string };
 export type StyleProps = {
   artStyle?: string;
   templateId: string;
-  captionStyle: 'pop' | 'box' | 'glow';
+  captionStyle: 'pop' | 'box' | 'glow' | 'strip';
   shlokStyle: 'card' | 'minimal' | 'band';
   hookStyle: 'big' | 'band';
   transition: 'fade' | 'zoom' | 'slide' | 'flash';
   /** video format (shorts only): classic = big hook, captions, CTA | headline = title stays on top | kinetic = one huge word at a time | frame = picture in a rounded window | cinema = letterbox + subtitles */
   variant?: Variant;
 };
-export type Variant = 'classic' | 'headline' | 'kinetic' | 'frame' | 'cinema';
-export const VARIANTS_LIST: Variant[] = ['classic', 'headline', 'kinetic', 'frame', 'cinema'];
+export type Variant = 'classic' | 'headline' | 'kinetic' | 'frame' | 'cinema' | 'toon';
+export const VARIANTS_LIST: Variant[] = ['classic', 'headline', 'kinetic', 'frame', 'cinema', 'toon'];
 /** y values are the CENTRE of the element as a fraction of the canvas height (0..1) */
 export type Layout = {
   hookY: number; capY: number; shlokY: number; ctaY: number;
@@ -51,6 +60,10 @@ export type ReelProps = {
   musicOn: boolean;
   channel: string;
   seed: number;
+  /** cartoon reels only */
+  sfx?: { url: string; at: number; volume: number }[];
+  mascot?: { urls?: Record<string, string> };
+  toon?: { items: number; tagWord?: string };
 };
 
 export const DEFAULT_LAYOUT: Record<'short' | 'long', Layout> = {
@@ -65,6 +78,7 @@ export const VARIANT_LAYOUT: Record<Variant, Partial<Layout>> = {
   kinetic: { hookY: 0.2, capY: 0.55, capSize: 1.5, ctaY: 0.84 },
   frame: { hookY: 0.115, hookSize: 0.6, capY: 0.79, capSize: 0.9, shlokY: 0.44, ctaY: 0.91 },
   cinema: { hookY: 0.08, hookSize: 0.5, capY: 0.915, capSize: 0.62, shlokY: 0.45, ctaY: 0.78, showProgress: false },
+  toon: { hookY: 0.15, hookSize: 1, capY: 0.8, capSize: 1, ctaY: 0.5, showProgress: false, showGrain: false, showDust: false, showShlok: false },
 };
 
 const OVERLAP = 7; // frames of cross-transition between scenes
@@ -88,30 +102,26 @@ const SceneLayer: React.FC<{ scene: Scene; transition: StyleProps['transition'];
   const isImg = scene.type === 'image';
 
   // A still image gets a real "camera": a base zoom that hides every edge, a strong push / pull, a pan, a tiny handheld wobble, a punch on the cut and light breathing.
-  const dir = scene.motion;
-  const still = dir === 'none'; // no push / pan / wobble: the picture stays exactly where the editor put it
   const base = isImg ? (isLong ? 1.06 : 1.1) : 1.04;
-  const kb = still ? 0 : isImg ? (isLong ? 0.1 : 0.17) : 0.07;
-  const pan = still ? 0 : isImg ? (isLong ? 20 : 34) : 18;
+  const kb = isImg ? (isLong ? 0.1 : 0.17) : 0.07;
+  const pan = isImg ? (isLong ? 20 : 34) : 18;
+  const dir = scene.motion;
   let scale = base + (dir === 'out' ? kb * (1 - e) : kb * e);
   let tx = 0;
   let ty = 0;
   if (dir === 'left') tx = (1 - 2 * e) * pan;
   if (dir === 'right') tx = (2 * e - 1) * pan;
   if (dir === 'up') ty = (1 - 2 * e) * pan;
-  if (isImg && !still) {
+  if (isImg) {
     const ph = idx * 1.7;
     tx += Math.sin(frame / 7 + ph) * 2.2;
     ty += Math.cos(frame / 8.3 + ph) * 2.2;
   }
-  const rot = isImg && !still ? Math.sin(frame / 23 + idx) * 0.35 : 0;
+  const rot = isImg ? Math.sin(frame / 23 + idx) * 0.35 : 0;
   const punch = isFirst ? 0 : interpolate(frame, [0, 8], [0.06, 0], { extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
   scale += punch;
   if (transition === 'zoom') scale *= 1 + (1 - ease) * 0.22;
   if (transition === 'slide') tx += (1 - ease) * 110;
-  scale *= scene.zoom && scene.zoom > 0 ? scene.zoom : 1; // manual framing from the editor
-  tx += scene.x || 0;
-  ty += scene.y || 0;
 
   const style: React.CSSProperties = {
     width: '100%', height: '100%', objectFit: 'cover',
@@ -126,6 +136,8 @@ const SceneLayer: React.FC<{ scene: Scene; transition: StyleProps['transition'];
         <OffthreadVideo src={scene.url} muted trimBefore={Math.round(scene.trim * fps)} style={style} />
       ) : scene.type === 'image' ? (
         <Img src={scene.url} style={style} />
+      ) : scene.bg ? (
+        <ToonBackdrop {...scene.bg} />
       ) : null}
       {flash > 0 ? <AbsoluteFill style={{ background: '#fff', opacity: flash }} /> : null}
     </AbsoluteFill>
@@ -137,7 +149,7 @@ const Scenes: React.FC<{ scenes: Scene[]; transition: StyleProps['transition'] }
   return (
     <>
       {scenes.map((sc, i) => {
-        if (sc.type === 'none' || !sc.url) return null;
+        if (sc.type === 'none' ? !sc.bg : !sc.url) return null;
         const from = Math.max(0, Math.round(sc.start * fps) - (i === 0 ? 0 : OVERLAP));
         const len = Math.round((sc.end - sc.start) * fps) + (i === 0 ? 0 : OVERLAP) + 2;
         return (
@@ -246,7 +258,7 @@ const Captions: React.FC<{ lines: Line[]; palette: Palette; mode: StyleProps['ca
         {chunk.words.map((w, i) => {
           const active = t >= w.start && t < w.end;
           const st: React.CSSProperties = {
-            fontFamily: poppins, fontWeight: 800, fontSize: w.emph ? base * 1.14 : base, textTransform: 'uppercase', letterSpacing: 1, lineHeight: 1.15,
+            fontFamily: `${poppins}, ${devanagari}`, fontWeight: 800, fontSize: w.emph ? base * 1.14 : base, textTransform: 'uppercase', letterSpacing: 1, lineHeight: 1.15,
             textShadow: '0 4px 18px rgba(0,0,0,0.95), 0 0 5px rgba(0,0,0,0.95)', color: w.emph ? palette.accent : palette.text,
           };
           if (mode === 'pop' && active) st.color = palette.accent;
@@ -272,7 +284,7 @@ const Hook: React.FC<{ text: string; palette: Palette; mode: StyleProps['hookSty
     : { color: palette.text, textShadow: `0 0 44px ${palette.glow}, 0 5px 22px rgba(0,0,0,0.95)` };
   return (
     <At y={y} pad={isLong ? 200 : 60}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `0 ${26 * u * fs}px`, fontFamily: poppins, fontWeight: 800, fontSize: 104 * u * fs * size, lineHeight: 1.12, textAlign: 'center', opacity, ...box }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `0 ${26 * u * fs}px`, fontFamily: `${poppins}, ${devanagari}`, fontWeight: 800, fontSize: 104 * u * fs * size, lineHeight: 1.12, textAlign: 'center', opacity, ...box }}>
         {words.map((w, i) => {
           // the very first frame already shows the hook (no empty first second): word 1 is there at frame 0, the rest snap in within a few frames
           const p = spring({ frame: frame - i * 2, fps, durationInFrames: 9, config: { damping: 12, stiffness: 260 } });
@@ -372,6 +384,7 @@ export const Reel: React.FC<ReelProps> = (props) => {
   const palette = withPalette(TEMPLATES[props.style.templateId] ?? TEMPLATES['gold-cosmic'], props.accent, props.textColor);
   const shloks = props.shloks || [];
   const V: Variant = !isLong && props.style.variant && VARIANTS_LIST.includes(props.style.variant) ? props.style.variant : 'classic';
+  const toon = V === 'toon';
   const musicVolume = (f: number) => {
     const t = f / fps;
     let d = Infinity;
@@ -382,7 +395,7 @@ export const Reel: React.FC<ReelProps> = (props) => {
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
       <Background palette={palette} seed={props.seed} />
-      <AbsoluteFill style={{ filter: GRADE[props.style.templateId] ?? GRADE['gold-cosmic'] }}>
+      <AbsoluteFill style={toon ? undefined : { filter: GRADE[props.style.templateId] ?? GRADE['gold-cosmic'] }}>
         {V === 'frame' ? (
           <div style={{ position: 'absolute', left: '5.5%', right: '5.5%', top: '22%', height: '44%', borderRadius: 46, overflow: 'hidden', border: `4px solid ${palette.accent}`, boxShadow: `0 0 80px ${palette.glow}` }}>
             <Scenes scenes={props.scenes} transition={props.style.transition} />
@@ -403,7 +416,7 @@ export const Reel: React.FC<ReelProps> = (props) => {
           <div style={{ position: 'absolute', left: 0, right: 0, bottom: '15%', height: 3, background: palette.accent, opacity: 0.8 }} />
         </>
       ) : null}
-      <Grade palette={palette} />
+      {toon ? null : <Grade palette={palette} />}
       {L.showDust ? <Dust palette={palette} seed={props.seed} /> : null}
       {L.showGrain ? <Grain seed={props.seed} /> : null}
       {props.audio.map((a, i) => (
@@ -413,14 +426,15 @@ export const Reel: React.FC<ReelProps> = (props) => {
       ))}
       {props.musicUrl && props.musicOn !== false ? <Audio src={props.musicUrl} volume={musicVolume} loop /> : null}
       {L.showProgress ? <Progress palette={palette} durationSec={props.durationSec} /> : null}
-      {props.channel && V !== 'cinema' && V !== 'frame' ? (
+      {props.channel && V !== 'cinema' && V !== 'frame' && !toon ? (
         <div style={{ position: 'absolute', top: isLong ? 40 : 150, left: 0, right: 0, textAlign: 'center', fontFamily: poppins, fontWeight: 600, fontSize: 30 * (isLong ? 0.7 : 1), letterSpacing: 4, color: palette.text, opacity: 0.6, textTransform: 'uppercase' }}>{props.channel}</div>
       ) : null}
       {(props.chapters || []).map((c, i) => <ChapterCard key={i} chapter={c} index={i} palette={palette} />)}
-      {L.showHook ? <Hook text={props.hook} palette={palette} mode={V === 'headline' ? 'band' : props.style.hookStyle} y={L.hookY} size={L.hookSize} sticky={V === 'headline' || V === 'frame' || V === 'cinema'} /> : null}
-      {L.showShlok ? shloks.map((s, i) => <ShlokCard key={i} shlok={s} palette={palette} mode={props.style.shlokStyle} y={L.shlokY} />) : null}
-      {L.showCaptions ? <Captions lines={props.lines} palette={palette} mode={props.style.captionStyle} y={L.capY} size={L.capSize} shloks={shloks} perWords={V === 'kinetic' ? 1 : V === 'cinema' ? 4 : undefined} noShift={V === 'frame' || V === 'cinema'} /> : null}
-      {L.showCta ? <Cta text={props.cta} palette={palette} durationSec={props.durationSec} y={L.ctaY} /> : null}
+      {toon ? <ToonOverlay props={props} palette={palette} L={L} /> : null}
+      {!toon && L.showHook ? <Hook text={props.hook} palette={palette} mode={V === 'headline' ? 'band' : props.style.hookStyle} y={L.hookY} size={L.hookSize} sticky={V === 'headline' || V === 'frame' || V === 'cinema'} /> : null}
+      {!toon && L.showShlok ? shloks.map((s, i) => <ShlokCard key={i} shlok={s} palette={palette} mode={props.style.shlokStyle} y={L.shlokY} />) : null}
+      {!toon && L.showCaptions ? <Captions lines={props.lines} palette={palette} mode={props.style.captionStyle} y={L.capY} size={L.capSize} shloks={shloks} perWords={V === 'kinetic' ? 1 : V === 'cinema' ? 4 : undefined} noShift={V === 'frame' || V === 'cinema'} /> : null}
+      {!toon && L.showCta ? <Cta text={props.cta} palette={palette} durationSec={props.durationSec} y={L.ctaY} /> : null}
     </AbsoluteFill>
   );
 };

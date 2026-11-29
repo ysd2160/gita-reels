@@ -1,7 +1,7 @@
 // What was made recently (hooks, shlokas, formats), so every new script is different from it.
 import { Plan, Reel } from '../models.js';
 import { getSettings } from './settings.js';
-import { MAX_SEC, MIN_SEC, formatById, pickFormat, randomTargetSec } from '../formats.js';
+import { MAX_SEC, MIN_SEC, cartoonTargetSec, formatById, pickFormat, randomTargetSec } from '../formats.js';
 import { generateScript } from './scriptwriter.js';
 import { scriptFromText } from './gemini.js';
 
@@ -31,11 +31,13 @@ export async function resolveTargetSec(wanted) {
 export async function writeShortScript({ topic, formatId, targetSec, notes, excludePlanId, pillar }) {
   const st = await getSettings();
   const ctx = await recentContext({ excludePlanId });
-  const fmt = formatById(formatId) || formatById(pickFormat({ recent: ctx.recentFormats, shlokPercent: st.shlokPercent }));
-  return generateScript(topic, { ...ctx, formatId: fmt.id, targetSec: await resolveTargetSec(targetSec), notes, pillar, shlokPercent: st.shlokPercent });
+  const fmt = formatById(formatId) || formatById(pickFormat({ recent: ctx.recentFormats, mode: st.contentMode }));
+  // cartoon lists need ~50 s; a length picked in Settings or in the plan still wins
+  const sec = fmt.cartoon && !(Number(targetSec) >= MIN_SEC) && !(Number(st.reelLength) >= MIN_SEC) ? cartoonTargetSec(fmt) : await resolveTargetSec(targetSec);
+  return generateScript(topic, { ...ctx, formatId: fmt.id, targetSec: sec, notes, pillar, shlokPercent: st.shlokPercent });
 }
 
 /** script text pasted by the creator / found inside an imported plan: kept word for word */
-export async function structureOwnScript({ text, topic }) {
-  return scriptFromText(text, topic, 'short');
+export async function structureOwnScript({ text, topic, formatId = '' }) {
+  return scriptFromText(text, topic, 'short', formatId);
 }

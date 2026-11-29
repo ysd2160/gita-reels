@@ -27,10 +27,13 @@ export const providerEnabled = (p) =>
           : p === 'edge';
 export const batchProviders = () => T().providers.filter((p) => p !== 'edge' && providerEnabled(p));
 export const edgeAllowed = () => T().providers.includes('edge');
-export const ttsSignature = () => `${batchProviders().join('+')}|${T().sarvam.speaker}|${T().gemini.voice}|${T().elevenlabs.voiceId}|${T().google.voice}`;
+const envNum = (name, d) => { const v = process.env[name]; return v === undefined || v === '' || Number.isNaN(Number(v)) ? d : Number(v); };
+// ElevenLabs voice feel (override in .env): lower stability = more emotion / variation, higher style = more dramatic. Good start for storytelling: 0.38 / 0.8 / 0.4
+export const elevenSettings = () => ({ stability: envNum('ELEVENLABS_STABILITY', 0.4), similarity_boost: envNum('ELEVENLABS_SIMILARITY', 0.8), style: envNum('ELEVENLABS_STYLE', 0.4), use_speaker_boost: true, ...(envNum('ELEVENLABS_SPEED', 1) !== 1 ? { speed: envNum('ELEVENLABS_SPEED', 1) } : {}) });
+export const ttsSignature = (o = {}) => `${batchProviders().join('+')}|${T().sarvam.speaker}|${T().gemini.voice}|${T().elevenlabs.voiceId}|${T().google.voice}|${JSON.stringify(elevenSettings())}|${o.style || ''}|${o.pace || ''}`;
 
 // ---------------------------------------------------------------- Sarvam (paid after free credits; best Hindi)
-async function sarvam(text, { chant }) {
+async function sarvam(text, { chant, pace }) {
   const s = T().sarvam;
   if (text.length > 2400) throw new Error('Sarvam: text 2500 chars se zyada');
   const res = await withKeys('sarvam', 'tts:sarvam', async (key) => {
@@ -39,7 +42,7 @@ async function sarvam(text, { chant }) {
       headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
       body: JSON.stringify({
         text, target_language_code: 'hi-IN', speaker: (chant && s.chantSpeaker) || s.speaker, model: s.model,
-        pace: chant ? 0.8 : s.pace, speech_sample_rate: 24000, enable_preprocessing: true,
+        pace: chant ? 0.8 : (pace || s.pace), speech_sample_rate: 24000, enable_preprocessing: true,
       }),
     });
     if (!r.ok) throw Object.assign(new Error(`Sarvam ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: r.status });
@@ -57,7 +60,7 @@ async function elevenlabs(text) {
   const res = await withKeys('elevenlabs', 'tts:elevenlabs', async (key) => {
     const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${e.voiceId}?output_format=pcm_24000`, {
       method: 'POST', headers: { 'xi-api-key': key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, model_id: e.model, voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.3, use_speaker_boost: true } }),
+      body: JSON.stringify({ text, model_id: e.model, voice_settings: elevenSettings() }),
     });
     if (!r.ok) throw Object.assign(new Error(`ElevenLabs ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: r.status });
     return r;
@@ -82,7 +85,7 @@ async function google(text) {
 }
 
 // ---------------------------------------------------------------- Gemini TTS (FREE tier, commercial use allowed by Google's terms)
-async function gemini(text, { chant }) {
+async function gemini(text, { chant, style }) {
   const g = T().gemini;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${g.model}:generateContent`;
   let err;
@@ -93,7 +96,7 @@ async function gemini(text, { chant }) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: `${chant ? g.chantStyle : g.style}:\n\n${text}` }] }],
+            contents: [{ parts: [{ text: `${chant ? g.chantStyle : (style || g.style)}:\n\n${text}` }] }],
             generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: g.voice } } } },
           }),
         });
@@ -121,11 +124,17 @@ async function gemini(text, { chant }) {
 const IMPL = { sarvam, elevenlabs, google, gemini };
 
 /** Whole text in ONE request -> { pcm, rate, speed, provider } | null */
-export async function speakBatch(text, { chant = false } = {}) {
+export async function speakBatch(text, { chant = false, style = '', pace = 0 } = {}) {
   for (const p of batchProviders()) {
-    try { return { ...(await IMPL[p](text, { chant })), provider: p }; } catch (e) { lastError = `${p}: ${e.message}`; console.warn(`[tts] ${p} fail: ${e.message}`); }
+    try { return { ...(await IMPL[p](text, { chant, style, pace })), provider: p }; } catch (e) { lastError = `${p}: ${e.message}`; console.warn(`[tts] ${p} fail: ${e.message}`); }
   }
   return null;
+}
+
+/** ONE provider on purpose (no fallback): used by scripts/voice-lab.mjs to compare voices side by side */
+export async function speakWith(provider, text, opts = {}) {
+  if (!IMPL[provider]) throw new Error(`unknown provider ${provider}`);
+  return { ...(await IMPL[provider](text, { chant: false, ...opts })), provider };
 }
 
 // ---------------------------------------------------------------- edge-tts (opt-in only; unofficial, not monetization-safe)

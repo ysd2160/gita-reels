@@ -10,7 +10,9 @@
     "studio": "remotion studio src/remotion/index.ts",
     "typecheck": "tsc --noEmit",
     "build:editor": "node scripts/build-editor.mjs",
-    "prestart": "npm run build:editor"
+    "prestart": "npm run build:editor",
+    "voice-lab": "node scripts/voice-lab.mjs",
+    "test:cartoon": "node scripts/test-cartoon.mjs"
   },
   "dependencies": {
     "@remotion/bundler": "4.0.543",

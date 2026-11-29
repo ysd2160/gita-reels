@@ -3,7 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
 import { Reel } from '../models.js';
-import { MAX_SEC } from '../formats.js';
+import { MAX_SEC, formatById } from '../formats.js';
+import { TOON_TEMPLATES, cleanScene, finishCartoonScript, makeSfx, mascotUrls, pickBackdrop, planSfx, planToonOverlays } from './cartoon.js';
 import { getSettings } from './settings.js';
 import { verseById } from '../verses.js';
 import { ensureVoiceText, generateLongScript } from './gemini.js';
@@ -12,7 +13,6 @@ import { buildVoice } from './voice.js';
 import { ART_STYLES, buildPrompt, generateImage, imageProvidersAvailable, mapLimit } from './images.js';
 import { findLocal, findStock } from './visuals.js';
 import { makeMusic } from './music.js';
-import { packPrompt } from './pack.js';
 import { renderReel } from './render.js';
 import { nextSlot } from './scheduler.js';
 import { DEFAULT_LAYOUT, VARIANTS as FORMAT_VARIANTS, VARIANT_LAYOUT } from './shape.js';
@@ -35,7 +35,7 @@ const SACRED = [
 ];
 
 export function pickStyle(prev, format = 'short') {
-  const art = pick(ART_STYLES.filter((a) => a.id !== prev?.artStyle));
+  const art = pick(ART_STYLES.filter((a) => a.id !== prev?.artStyle && !a.cartoon));
   return {
     variant: format === 'short' ? pick(FORMAT_VARIANTS.filter((v) => v !== prev?.variant)) : 'classic', // video format: a different layout each time
     artStyle: art.id,
@@ -47,13 +47,21 @@ export function pickStyle(prev, format = 'short') {
   };
 }
 
+/** look of a cartoon reel: bright flat backgrounds, the 'toon' layout (number sticker, mascot, caption strip), a palette that is not the one used last time */
+export function pickToonStyle(prev) {
+  return {
+    variant: 'toon', artStyle: 'toon-flat', templateId: pick(TOON_TEMPLATES.filter((t) => t !== prev?.templateId)),
+    captionStyle: 'strip', shlokStyle: 'minimal', hookStyle: 'big', transition: pick(['fade', 'zoom', 'slide']),
+  };
+}
+
 async function set(reel, patch) {
   Object.assign(reel, patch);
   await reel.save();
 }
 
 /** Scenes follow the narration. Shorts: one picture per line (short lines are joined), 2-4 s each. Long: lines grouped to ~5.5-8 s. Long scenes are split. */
-export function planScenes(lines, durationSec, format = 'short') {
+export function planScenes(lines, durationSec, format = 'short', { min = MIN_SCENE, max = MAX_SCENE } = {}) {
   const groups = [];
   if (format === 'long') {
     let g = null;
@@ -73,11 +81,11 @@ export function planScenes(lines, durationSec, format = 'short') {
       if (!g) g = { start, first: i, last: i };
       g.last = i;
       const end = i < lines.length - 1 ? lines[i + 1].start : durationSec;
-      if (end - g.start >= MIN_SCENE) { groups.push({ ...g, end }); g = null; }
+      if (end - g.start >= min) { groups.push({ ...g, end }); g = null; }
     });
     if (g) { if (groups.length) groups[groups.length - 1].end = durationSec; else groups.push({ ...g, end: durationSec }); }
   }
-  const maxLen = format === 'long' ? 8 : MAX_SCENE;
+  const maxLen = format === 'long' ? 8 : max;
   const scenes = [];
   for (const g of groups) {
     const parts = Math.max(1, Math.ceil((g.end - g.start) / maxLen));
@@ -92,6 +100,8 @@ async function attachVisuals(scenes, script, style, id, usedIds, shloks, { signa
   const dir = gen(id);
   const motions = ['in', 'out', 'left', 'right', 'up'];
   const hasAI = imageProvidersAvailable().length > 0;
+  const toon = !!script.cartoon; // cartoon reels: flat cartoon backgrounds only (no stock footage, it would clash with the cartoon look)
+  const vectorOnly = toon && /^vector$/i.test(process.env.CARTOON_BACKGROUNDS || ''); // .env CARTOON_BACKGROUNDS=vector: no image AI at all, built-in vector backgrounds
 
   await mapLimit(scenes, config.images.concurrency, async (sc, i) => {
     if (signal?.aborted) return; // paused: remaining scenes are done after Resume
@@ -101,22 +111,20 @@ async function attachVisuals(scenes, script, style, id, usedIds, shloks, { signa
     const mid = (sc.start + sc.end) / 2;
     const sacred = shloks.some((s) => mid >= s.from && mid <= s.to);
     let v = null;
-    if (hasAI) {
-      let scene = sacred ? pick(SACRED) : (sc.prompt || line.image);
+    if (hasAI && !vectorOnly) {
+      let scene = sacred ? pick(SACRED) : toon ? (cleanScene(sc.prompt || line.scene || line.image) || 'a bright colourful temple courtyard under a warm sky') : (sc.prompt || line.image);
       if (sc.part) scene += `, ${VARIANTS[(sc.part - 1) % VARIANTS.length]}`;
-      // Script Pack: the picture is exactly what the script says, with the fixed look and the exact description of every character in it
-      const locked = !!script.pack?.locked;
-      const who = locked ? script.lines.slice(sc.line, Math.max(sc.line, sc.last ?? sc.line) + 1).flatMap((l) => l.who || []) : [];
-      const prompt = locked ? packPrompt(script, art, scene, who) : buildPrompt(art, scene);
-      let r = null;
-      for (let t = 0; t < (locked ? 3 : 1) && !r; t++) r = await generateImage(prompt, path.join(dir, `scene${i}`)); // a locked script retries before it falls back to a stock picture
+      const r = await generateImage(buildPrompt(art, scene), path.join(dir, `scene${i}`));
       if (r) v = { type: 'image', url: `${config.baseUrl}/media/gen/${id}/${path.basename(r.file)}` };
     }
+    if (!v && toon) { /* no AI picture: the cartoon gradient background is shown instead */ } else {
     if (!v && sacred) v = await findLocal('image', usedIds); // your own Krishna art, if you added some
     if (!v) { const s = await findStock(line.visual, { minDur: need, usedIds }); if (s) v = { type: s.type, url: s.url, vid: s.id, duration: s.duration }; }
     if (!v) v = await findLocal('image', usedIds);
     if (!v) { const lv = await findLocal('video', usedIds); if (lv) v = { type: 'video', url: lv.url, duration: lv.duration }; }
+    }
     sc.type = v?.type || 'none';
+    sc.bg = toon && sc.type === 'none' ? pickBackdrop(cleanScene(sc.prompt || line.scene || line.image), i) : undefined; // no AI picture (limit / error): a built-in cartoon background instead of a blank one
     sc.url = v?.url || '';
     sc.vid = v?.vid || null;
     sc.trim = v?.type === 'video' ? +Math.max(0, Math.random() * Math.max(0, (v.duration || 0) - need - 0.2)).toFixed(1) : 0;
@@ -144,8 +152,10 @@ export async function prepareReel(id, { signal } = {}) {
   if (!reel) return false;
   const format = reel.format || 'short';
   const log = (m) => console.log(`[${format} ${String(id).slice(-6)}] ${m}`);
-  const work = reel.work || {};
-  if (!reel.work) await Reel.updateOne({ _id: id, work: null }, { $set: { work: {} } }); // work can be null (after retry/regenerate) -> "work.voice" $set would fail (Mongo code 28)
+  // `work` is set to null when a video is finished / regenerated, and MongoDB cannot do $set 'work.voice' inside a null field
+  // ("Cannot create field 'voice' in element {work: null}"), so a fresh object is stored first
+  let work = reel.work;
+  if (!work || typeof work !== 'object') { work = { startedAt: new Date() }; await Reel.updateOne({ _id: id }, { $set: { work } }); }
   try {
     stopIf(signal);
     await set(reel, { status: reel.script ? 'voice' : 'scripting', progress: Math.max(reel.progress || 0, 3), error: null, project: null, pausedStage: null });
@@ -157,6 +167,14 @@ export async function prepareReel(id, { signal } = {}) {
     }
     stopIf(signal);
     const script = { ...reel.script, format };
+    const fmtDef = formatById(script.formatId);
+    const toon = format === 'short' && !!(fmtDef?.cartoon || script.cartoon);
+    if (toon) { // cartoon reel: captions in Devanagari (or Roman) as chosen in Settings
+      const cap = (await getSettings()).captionScript === 'roman' ? 'roman' : 'devanagari';
+      finishCartoonScript(script, fmtDef); // own / edited scripts may lack poses, item numbers or sticker tags
+      script.capScript = cap;
+      await set(reel, { script });
+    }
     // tag every video (pillar + hook style), so we can later see which kind of video works
     if (format === 'short' && ((script.pillar && script.pillar !== reel.pillar) || (script.hookStyle && script.hookStyle !== reel.hookStyle))) await set(reel, { pillar: script.pillar || reel.pillar || '', hookStyle: script.hookStyle || reel.hookStyle || '' });
     // creators write Hinglish only; the narrator gets Hindi-in-Devanagari + English-in-Latin (much more natural for TTS)
@@ -171,7 +189,7 @@ export async function prepareReel(id, { signal } = {}) {
       await set(reel, { status: 'voice', progress: Math.max(reel.progress || 0, 18) });
       await fs.rm(audioDir(id), { recursive: true, force: true });
       log('voice...');
-      voice = await buildVoice(script, audioDir(id), { signal });
+      voice = await buildVoice(script, audioDir(id), { signal, voice: toon ? { style: fmtDef?.voice?.style || '', pace: fmtDef?.voice?.pace || 0 } : {} });
       await Reel.updateOne({ _id: id }, { $set: { 'work.voice': voice } });
       log(`voice ok via ${voice.provider}${voice.chanted ? ' + chants' : ''}, ${voice.durationSec}s (${script.formatId || 'classic'}${script.verseId ? '' : ', no shlok'})`);
     }
@@ -182,22 +200,19 @@ export async function prepareReel(id, { signal } = {}) {
     await set(reel, { status: 'visuals', progress: Math.max(reel.progress || 0, 38), durationSec: voice.durationSec });
     let style = work.style;
     if (!style) {
-      style = reel.style?.artStyle ? reel.style : pickStyle((await Reel.findOne({ _id: { $ne: id }, style: { $ne: null } }).sort({ createdAt: -1 }))?.style, format);
-      if (script.pack?.locked && format === 'short') { // Script Pack: ONE fixed look for every video (same art style, same layout)
-        const art0 = ART_STYLES.find((a) => a.id === 'mythic') || ART_STYLES[0];
-        style = { ...style, artStyle: art0.id, templateId: art0.template, variant: script.pack.variant || 'frame', ...(script.pack.captionStyle ? { captionStyle: script.pack.captionStyle } : {}) };
-      }
+      const prevStyle = (await Reel.findOne({ _id: { $ne: id }, style: { $ne: null } }).sort({ createdAt: -1 }))?.style;
+      style = reel.style?.artStyle ? reel.style : toon ? pickToonStyle(prevStyle) : pickStyle(prevStyle, format);
       await Reel.updateOne({ _id: id }, { $set: { 'work.style': style } });
     }
     const usedIds = new Set((await Reel.find({ _id: { $ne: id } }).sort({ createdAt: -1 }).limit(12).select('visualIds')).flatMap((r) => r.visualIds || []));
-    const scenes = Array.isArray(work.scenes) && work.scenes.length ? work.scenes : planScenes(voice.lines, voice.durationSec, format);
-    if (!work.scenes?.length) { if (script.pack?.locked) log('visuals: Script Pack ke apne scene prompts use ho rahe hain (storyboard AI band)'); else await storyboard(scenes, script, { log }); await Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes } }); } // prompts saved: a resume does not ask again
+    const scenes = Array.isArray(work.scenes) && work.scenes.length ? work.scenes : planScenes(voice.lines, voice.durationSec, format, toon ? { min: 1.8, max: 3.6 } : undefined);
+    if (!work.scenes?.length) { await storyboard(scenes, script, { log }); await Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes } }); } // prompts saved: a resume does not ask again
     for (const sc of scenes) if (sc.type && sc.type !== 'none' && !(await sceneFileOk(sc))) { sc.type = undefined; sc.url = ''; }
     const resumedScenes = scenes.filter((s) => s.type && s.type !== 'none').length;
     if (resumedScenes) log(`visuals: ${resumedScenes}/${scenes.length} scenes pehle se ready (resume)`);
     let chain = Promise.resolve();
     const persist = () => {
-      chain = chain.then(() => Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes, progress: 38 + Math.round((24 * scenes.filter((s) => s.type).length) / Math.max(1, scenes.length)) } })).catch((e) => console.warn(`[${format} ${String(id).slice(-6)}] scene save fail: ${e.message}`));
+      chain = chain.then(() => Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes, progress: 38 + Math.round((24 * scenes.filter((s) => s.type).length) / Math.max(1, scenes.length)) } })).catch(() => {});
     };
     await attachVisuals(scenes, script, style, id, usedIds, voice.shloks, { signal, persist });
     await chain;
@@ -206,15 +221,21 @@ export async function prepareReel(id, { signal } = {}) {
     stopIf(signal);
     await set(reel, { progress: 62 });
     const seed = Math.floor(Math.random() * 100000);
-    const music = await makeMusic(voice.durationSec, audioDir(id), [{ t: 0.1, kind: 'bowl' }, ...voice.shloks.map((s) => ({ t: s.from, kind: 'swell' }))], seed, script.pack?.music || '');
+    const music = await makeMusic(voice.durationSec, audioDir(id), [{ t: 0.1, kind: 'bowl' }, ...voice.shloks.map((s) => ({ t: s.from, kind: 'swell' }))], seed);
 
     const audioUrl = (f) => `${config.baseUrl}/media/audio/${id}/${path.basename(f)}`;
+    let sfx = [];
+    if (toon) { // pose / number sticker / badge / side for every scene + tiny sound effects
+      planToonOverlays(scenes, script);
+      const files = await makeSfx(audioDir(id));
+      sfx = planSfx(scenes, voice.durationSec).map((e) => ({ url: audioUrl(files[e.name]), at: e.at, volume: e.volume }));
+    }
     const project = {
       format,
       durationSec: voice.durationSec,
       style,
       accent: '', textColor: '',
-      layout: { ...DEFAULT_LAYOUT[format], ...(format === 'short' ? { capY: pick([0.54, 0.59, 0.62]) } : {}), ...(format === 'short' ? VARIANT_LAYOUT[style.variant] || {} : {}) },
+      layout: { ...DEFAULT_LAYOUT[format], ...(format === 'short' && !toon ? { capY: pick([0.54, 0.59, 0.62]) } : {}), ...(format === 'short' ? VARIANT_LAYOUT[style.variant] || {} : {}) },
       hook: script.hookText,
       lines: voice.lines,
       audio: voice.audio.map((a) => ({ url: audioUrl(a.file), start: a.start, duration: a.duration, rate: a.rate })),
@@ -223,7 +244,8 @@ export async function prepareReel(id, { signal } = {}) {
       chapters: format === 'long' ? (script.sections || []).map((s) => ({ at: Math.max(0, +(voice.lines[s.startLine].start - 0.3).toFixed(2)), title: s.title })) : [],
       cta: script.cta,
       musicUrl: music ? (music.generated ? audioUrl(music.file) : music.url) : null,
-      musicVolume: config.music.volume,
+      musicVolume: toon ? Math.min(config.music.volume, 0.14) : config.music.volume,
+      ...(toon ? { sfx, mascot: { urls: await mascotUrls() }, toon: { items: script.items || 0, tagWord: fmtDef?.tagWord || '' } } : {}),
       musicOn: true,
       channel: config.channelName,
       seed,

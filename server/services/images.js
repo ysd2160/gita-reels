@@ -2,20 +2,21 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
 import { keyCount, withKeys } from './keypool.js';
+import { TOON_PREFIX, TOON_SUFFIX } from './cartoon.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // One art style per reel keeps the video coherent; different reels get different looks.
 export const ART_STYLES = [
-  // faces and gods are allowed here: used by Script Packs (mythology stories where the characters must be seen)
-  { id: 'mythic', template: 'saffron-dawn', prefix: 'Indian mythology storytelling illustration, rich saturated colors, dramatic cinematic lighting, traditional ornaments and costumes, expressive detailed faces, consistent character design, painterly digital art' },
   { id: 'epic-painting', template: 'gold-cosmic', prefix: 'epic cinematic digital painting, dramatic volumetric god rays, deep indigo and glowing gold palette, highly detailed, atmospheric depth' },
   { id: 'temple-mural', template: 'saffron-dawn', prefix: 'ancient Indian temple mural art, Pahari miniature painting inspired, rich saffron red and gold, intricate fine detail, warm lamp glow' },
   { id: 'moody-noir', template: 'midnight-lotus', prefix: 'moody cinematic photograph, dark teal shadows with warm candle light, shallow depth of field, subtle film grain, 35mm' },
   { id: 'ethereal-ink', template: 'midnight-lotus', prefix: 'ethereal ink and watercolor illustration, soft misty gradients, muted blue and gold, dreamlike, delicate brush texture' },
 ];
-export const SUFFIX = 'vertical composition, subject centered, no text, no letters, no watermark';
-export const buildPrompt = (style, scene) => `${style.prefix}. ${scene}. ${SUFFIX}`.slice(0, 1800);
+// cartoon = flat cartoon BACKGROUNDS for the cartoon reels (the mascot is drawn by Remotion on top); never picked for the normal story reels
+ART_STYLES.push({ id: 'toon-flat', template: 'toon-sunrise', cartoon: true, prefix: TOON_PREFIX });
+const SUFFIX = 'vertical composition, subject centered, no text, no letters, no watermark';
+export const buildPrompt = (style, scene) => (style.cartoon ? `${style.prefix}. ${scene}. ${TOON_SUFFIX}` : `${style.prefix}. ${scene}. ${SUFFIX}`).slice(0, 1800);
 
 // ---------------------------------------------------------------- providers -> Buffer (or null)
 async function cloudflare(prompt, key) {
@@ -57,13 +58,48 @@ async function pollinations(prompt, key) {
   return { buf: Buffer.from(await r.arrayBuffer()), ext: 'jpg' };
 }
 
+// Hugging Face Inference (free token: huggingface.co/settings/tokens, "Make calls to Inference Providers"). FLUX.1-schnell, 9:16
+async function huggingface(prompt, key) {
+  const r = await fetch(`https://router.huggingface.co/hf-inference/models/${config.images.hfModel}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'image/png' },
+    body: JSON.stringify({ inputs: prompt, parameters: { width: 768, height: 1344, num_inference_steps: 4 } }),
+    signal: AbortSignal.timeout(120000),
+  });
+  if (!r.ok) throw Object.assign(new Error(`HuggingFace ${r.status}: ${(await r.text()).slice(0, 160)}`), { status: r.status }); // 402 = free credits used up, 429 = busy -> next key / provider
+  const type = r.headers.get('content-type') || '';
+  if (!/image/.test(type)) throw new Error(`HuggingFace: not an image (${type})`);
+  return { buf: Buffer.from(await r.arrayBuffer()), ext: /png/.test(type) ? 'png' : 'jpg' };
+}
+
+// Together AI (together.ai, free FLUX.1-schnell-Free model while it is offered; change TOGETHER_IMAGE_MODEL if they rename it)
+async function together(prompt, key) {
+  const r = await fetch('https://api.together.xyz/v1/images/generations', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: config.images.togetherModel, prompt, width: 768, height: 1344, steps: 4, n: 1, response_format: 'b64_json' }),
+    signal: AbortSignal.timeout(120000),
+  });
+  if (!r.ok) throw Object.assign(new Error(`Together ${r.status}: ${(await r.text()).slice(0, 160)}`), { status: r.status });
+  const b64 = (await r.json()).data?.[0]?.b64_json;
+  if (!b64) throw new Error('Together: image missing');
+  return { buf: Buffer.from(b64, 'base64'), ext: 'jpg' };
+}
+
 const ENABLED = {
+  huggingface: () => keyCount('huggingface') > 0,
+  together: () => keyCount('together') > 0,
   cloudflare: () => keyCount('cloudflare') > 0,
   gemini: () => keyCount('gemini') > 0 && config.images.providers.includes('gemini'),
   pollinations: () => true,
 };
-const IMPL = { cloudflare, gemini: geminiImage, pollinations };
-export const imageProvidersAvailable = () => config.images.providers.filter((p) => IMPL[p] && ENABLED[p]());
+const IMPL = { cloudflare, gemini: geminiImage, pollinations, huggingface, together };
+// order = IMAGE_PROVIDERS from .env. A backup that has a key but is missing from that list is added automatically (before pollinations, which stays the last resort)
+export function imageProvidersAvailable() {
+  const list = [...config.images.providers];
+  for (const p of ['together']) if (!list.includes(p) && ENABLED[p]()) { const at = list.indexOf('pollinations'); list.splice(at < 0 ? list.length : at, 0, p); }
+  return list.filter((p) => IMPL[p] && ENABLED[p]());
+}
 
 const warned = new Map();
 const warnOnce = (p, msg) => { if (Date.now() - (warned.get(p) || 0) > 60000) { warned.set(p, Date.now()); console.warn(`[image:${p}] ${msg}`); } };

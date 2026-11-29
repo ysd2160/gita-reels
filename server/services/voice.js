@@ -7,7 +7,18 @@ import { speakBatch, edgeLine, ttsSignature, edgeAllowed, lastTtsError } from '.
 import { CHANT_HOLD, GAP_LINE, GAP_SPEECH, LEAD_IN, TAIL, CAP_LEAD, wordTimings, wordTimingsRuns } from './timeline.js';
 import { getShloks } from './shape.js';
 import { stopIf } from './control.js';
-import { pronounce } from './pack.js';
+
+/** the words shown as captions for line i. Normal reels: the Roman Hinglish `show`. Cartoon reels (script.capScript === 'devanagari'): the Devanagari `speak`, with the yellow key word taken from `show` (same words, same order) */
+export function captionLine(script, i) {
+  const l = script.lines[i];
+  if (script.capScript !== 'devanagari' || !l.speak) return l.show;
+  const sp = String(l.speak).replace(/\*/g, '').split(/\s+/).filter(Boolean);
+  const cp = String(l.cap || '').split(/\s+/).filter(Boolean); // the writer's own marks (best source) ...
+  const sh = String(l.show || '').split(/\s+/).filter(Boolean); // ... else the marks the Roman caption kept
+  const src = cp.length === sp.length ? cp : sh;
+  const emph = src.length === sp.length ? src.map((t) => /^\*|\*$/.test(t)) : sp.map(() => false);
+  return sp.map((w, k) => { const c = w.replace(/[।|]+$/, ''); return emph[k] ? `*${c}*` : c; }).join(' ');
+}
 
 const endPunct = (s) => (/[।?!.…]$/.test(s.trim()) ? s.trim() : `${s.trim()}।`);
 const sha = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 10);
@@ -36,10 +47,10 @@ function splitBlock(b, script) {
 }
 
 /** every finished part is saved: if the video fails / is paused later, finished parts are NOT generated (or paid) again */
-async function cachedSpeak(text) {
+async function cachedSpeak(text, opts = {}) {
   const base = path.join(config.paths.storage, 'cache', 'tts');
   await fs.mkdir(base, { recursive: true });
-  const key = sha(`${ttsSignature()}|${text}`);
+  const key = sha(`${ttsSignature(opts)}|${text}`);
   const wav = path.join(base, `${key}.wav`), meta = path.join(base, `${key}.json`);
   if ((await exists(wav)) && (await exists(meta))) {
     try {
@@ -48,7 +59,7 @@ async function cachedSpeak(text) {
       return { pcm, rate, speed: m.speed, provider: m.provider };
     } catch { /* regenerate */ }
   }
-  const r = await speakBatch(text);
+  const r = await speakBatch(text, opts);
   if (r) {
     await fs.writeFile(wav, toWav(r.pcm, r.rate));
     await fs.writeFile(meta, JSON.stringify({ speed: r.speed, provider: r.provider }));
@@ -86,7 +97,7 @@ async function chantClip(verse, dir) {
  * script -> audio files + exact timeline. Works for shorts (1 chant) and long videos (many chants).
  * Returns { audio, lines:[{start,end,words}], shloks:[{verseId,from,to}], durationSec, provider, chanted }
  */
-export async function buildVoice(script, dir, { signal } = {}) {
+export async function buildVoice(script, dir, { signal, voice: voiceOpts = {} } = {}) {
   await fs.mkdir(dir, { recursive: true });
   sweepCache().catch(() => {});
   const N = script.lines.length;
@@ -114,7 +125,7 @@ export async function buildVoice(script, dir, { signal } = {}) {
     const f0 = req.blocks[0].first, f1 = req.blocks.at(-1).last;
     const reqLines = script.lines.slice(f0, f1 + 1);
     if (reqs.length > 1) console.log(`[voice] part ${ri + 1}/${reqs.length} (${req.chars} chars)`);
-    const r = await cachedSpeak(reqLines.map((l) => endPunct(pronounce(l.speak))).join(' ')); // assets/pronounce.txt fixes words the voice reads wrong
+    const r = await cachedSpeak(reqLines.map((l) => endPunct(l.speak)).join(' '), voiceOpts);
     if (r) {
       provider = r.provider;
       const pcm = normalize(r.pcm);
@@ -188,7 +199,8 @@ export async function buildVoice(script, dir, { signal } = {}) {
   const durationSec = +(t + TAIL - GAP_LINE).toFixed(2);
   for (let i = 0; i < N; i++) {
     if (lines[i + 1] && lines[i].end > lines[i + 1].start) lines[i].end = lines[i + 1].start;
-    lines[i].words = lines[i].runs ? wordTimingsRuns(script.lines[i].show, lines[i].start, lines[i].end, lines[i].runs) : wordTimings(script.lines[i].show, lines[i].start, lines[i].end);
+    const cap = captionLine(script, i);
+    lines[i].words = lines[i].runs ? wordTimingsRuns(cap, lines[i].start, lines[i].end, lines[i].runs) : wordTimings(cap, lines[i].start, lines[i].end);
     delete lines[i].runs;
   }
   // no chant (failed/disabled): show the verse card over the lines that follow the chant point

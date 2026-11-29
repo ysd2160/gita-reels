@@ -8,7 +8,6 @@ import { computeRetimes } from './retime.js';
 import { enqueue } from './queue.js';
 import { purgeExpired } from './retention.js';
 import { currentUserId } from '../context.js';
-import { buildPack } from './packImport.js';
 import { config } from '../config.js';
 
 const IST = 5.5 * 3600 * 1000;
@@ -77,7 +76,6 @@ export async function retimeUpcoming() {
 /** Make sure every day of the next N days has its planned items (topics chosen by AI in advance). */
 export async function ensurePlan({ brief = '' } = {}) {
   const st = await getSettings();
-  if (st.aiScripts === false) return 0; // only the creator's own scripts are planned (no AI topics / scripts)
   const start = todayIST();
   const want = [];
   const cleared = new Set(await clearedDays());
@@ -111,7 +109,7 @@ export async function ensurePlan({ brief = '' } = {}) {
   const shorts = want.filter((w) => w.kind === 'short');
   for (const w of shorts) {
     const sameDay = [...(await Plan.find({ date: w.date, kind: 'short' }).select('formatId')).map((p) => p.formatId), ...shorts.filter((x) => x.date === w.date && x.formatId).map((x) => x.formatId)].filter(Boolean);
-    w.formatId = pickFormat({ recent: [...recentFormats], sameDay });
+    w.formatId = pickFormat({ recent: [...recentFormats], sameDay, mode: st.contentMode });
     recentFormats.unshift(w.formatId);
     w.pillar = pickPillar(recentPillars); // the channel talks about 3 pillars only; the least recently used one is next
     recentPillars.unshift(w.pillar);
@@ -144,7 +142,6 @@ export async function newTopicFor(item) {
 /** Start generation for one plan item. */
 export async function runPlanItem(item) {
   if (!item || item.status !== 'planned') return null;
-  if (!item.script && !item.sourceText && (await getSettings()).aiScripts === false) return null; // AI scripts are off: this item has no script of yours
   // already made (or being made) for this plan item: never make it twice
   const made = await Reel.findOne({ planId: item._id, status: { $ne: 'failed' } }).select('status');
   if (made) {
@@ -169,7 +166,7 @@ export async function writeScriptForItem(item) {
   if (item.kind === 'long') {
     const recent = (await Reel.find({ format: 'long' }).sort({ createdAt: -1 }).limit(15).select('script')).map((r) => r.script?.hookText || r.script?.title).filter(Boolean);
     script = item.sourceText ? await scriptFromText(item.sourceText, item.topic, 'long') : await generateLongScript(item.topic, recent, item.notes, (await getSettings()).longMinutes);
-  } else if (item.sourceText) script = await structureOwnScript({ text: item.sourceText, topic: item.topic }); // creator's own script from the plan: kept word for word
+  } else if (item.sourceText) script = await structureOwnScript({ text: item.sourceText, topic: item.topic, formatId: item.formatId }); // creator's own script from the plan: kept word for word
   else script = await writeShortScript({ topic: item.topic, formatId: item.formatId, targetSec: item.targetSec, notes: item.notes, excludePlanId: item._id, pillar: item.pillar });
   return script;
 }
@@ -180,8 +177,7 @@ async function generateAndSave(item) {
 /** fire-and-forget: writes the missing scripts of one day (or several days), one after another. Returns how many are queued. */
 export async function prewriteScripts(dates = todayIST()) {
   const list = Array.isArray(dates) ? dates : [dates];
-  const aiOk = (await getSettings()).aiScripts !== false;
-  const items = (await Plan.find({ date: { $in: list }, status: 'planned', script: null }).sort({ date: 1, slot: 1 })).filter((i) => !writing.has(String(i._id)) && (aiOk || i.sourceText));
+  const items = (await Plan.find({ date: { $in: list }, status: 'planned', script: null }).sort({ date: 1, slot: 1 })).filter((i) => !writing.has(String(i._id)));
   const ids = items.map((i) => String(i._id));
   ids.forEach((id) => writing.add(id));
   (async () => {
@@ -251,7 +247,7 @@ async function applyPlanItems(items, startDate = todayIST()) {
         created.push(await Plan.create({ date, kind: 'long', slot: 10, publishTime: st.longSlot, topic: it.topic, notes: it.notes || '', sourceText: it.scriptText || '' }));
         continue;
       }
-      const formatId = it.formatId && formatById(it.formatId) ? it.formatId : pickFormat({ recent, sameDay });
+      const formatId = it.formatId && formatById(it.formatId) ? it.formatId : pickFormat({ recent, sameDay, mode: st.contentMode });
       sameDay.push(formatId); recent.unshift(formatId);
       created.push(await Plan.create({
         date, kind: 'short', slot, publishTime: st.shortSlots[slot] || st.shortSlots.at(-1) || '12:00',
@@ -344,38 +340,6 @@ export async function importOwnScripts({ text = '', startDate = todayIST() }) {
   if (tooFar) warnings.push(`${tooFar} item "Din 31" se aage the, wo din 31 par rakhe gaye`);
   const r = await applyPlanItems(items, startDate);
   return { ...r, warnings };
-}
-
-/**
- * Script Packs written outside the software (fixed JSON format, see docs/SCRIPT_PACK_PROMPT.txt).
- * Each pack becomes ONE planned video with its script already set: nothing is rewritten by the software's AI.
- * Packs without a "date" fill the days one after another starting at `startDate` (up to your "Shorts per day" setting per day).
- */
-export async function importPacks(packs, { startDate = todayIST() } = {}) {
-  const st = await getSettings();
-  const perDay = Math.max(1, Math.min(DAY_CAP, Number(st.shorts) || 3));
-  const out = { created: 0, skipped: 0, items: [], warnings: [] };
-  const cleaned = new Set();
-  let seq = 0;
-  for (const [i, p] of packs.entries()) {
-    let b;
-    try { b = buildPack(p, i); } catch (e) { out.skipped++; out.warnings.push(e.message); continue; }
-    out.warnings.push(...b.warnings);
-    const date = b.date || addDays(startDate, Math.floor(seq++ / perDay));
-    if (!cleaned.has(date)) { // this day is now yours: forget "deleted day" marks and remove only AI-filler topics that have no script yet
-      cleaned.add(date);
-      await setCleared((await clearedDays()).filter((d) => d !== date));
-      await setRemoved((await removedItems()).filter((r) => r.date !== date));
-      await Plan.deleteMany({ date, kind: 'short', status: 'planned', reelId: null, script: null, sourceText: { $in: [null, ''] } });
-    }
-    const kept = await Plan.find({ date }).sort({ slot: 1 });
-    if (kept.filter((k) => k.status !== 'skipped').length >= DAY_CAP) { out.skipped++; out.warnings.push(`Reel ${i + 1}: ${date} par pehle se ${DAY_CAP} videos hain, skip hui`); continue; }
-    const slot = kept.filter((k) => k.kind === 'short').reduce((m, k) => Math.max(m, k.slot ?? -1), -1) + 1;
-    const item = await Plan.create({ date, kind: 'short', slot, publishTime: st.shortSlots[slot] || st.shortSlots.at(-1) || '12:00', topic: b.topic, formatId: b.script.formatId, script: b.script, notes: '' });
-    out.created++;
-    out.items.push({ date, topic: item.topic, time: item.publishTime });
-  }
-  return out;
 }
 
 export async function runDay(date) {

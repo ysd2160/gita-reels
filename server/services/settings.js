@@ -11,8 +11,9 @@ export const DEFAULTS = {
   longMinutes: 5, // length of the long video: 5 | 7 | 10 minutes (= number of chapters)
   planDays: 7,
   reelLength: 'auto', // auto | 30 | 45 | 60 | 90 | 120 (seconds) - target length of every short
+  contentMode: 'mix', // mix | cartoon | story: cartoon = only mascot cartoon reels (rahasya list / Krishna leela), story = only the old story reels
+  captionScript: 'devanagari', // cartoon reels: captions in Devanagari (devanagari) or Roman Hinglish (roman)
   shlokPercent: 0, // shlok is switched off: every video is a story
-  aiScripts: true, // false = the software's own AI never writes a script: only scripts YOU paste (Script Pack / own scripts) are made into videos
   prewriteScripts: true, // write today's scripts in advance so the Home page shows them
   keepHours: 24, // all files (images, audio, video) of a reel are deleted this many hours after generation
   autoApprove: true, // true = ready videos are approved automatically (set false to review each video first)

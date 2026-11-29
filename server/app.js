@@ -21,15 +21,13 @@ import { batchProviders, setVoiceOverrides, speakBatch, lastTtsError } from './s
 import { toWav } from './services/audio.js';
 import { ART_STYLES, buildPrompt, generateImage, imageProvidersAvailable } from './services/images.js';
 import { getSettings, saveSettings } from './services/settings.js';
-import { clearedDays, deleteDayPlan, deleteItem, ensurePlan, importOwnScripts, importPacks, importWeekPlan, isScriptBusy, newTopicFor, planWeekWithAI, prewriteScripts, resetCleared, restoreDayPlan, retimeUpcoming, runDay, runPlanItem, todayIST } from './services/planner.js';
+import { clearedDays, deleteDayPlan, deleteItem, ensurePlan, importOwnScripts, importWeekPlan, isScriptBusy, newTopicFor, planWeekWithAI, prewriteScripts, resetCleared, restoreDayPlan, retimeUpcoming, runDay, runPlanItem, todayIST } from './services/planner.js';
 import { fixTime, normalizeSlots } from './services/retime.js';
 import { approveReel } from './services/reelActions.js';
 import { integrationStatus, platformStatus, publishReel } from './services/publisher.js';
 import { youtubeAuthUrl, youtubeConfigured, youtubeDisconnect, youtubeExchange } from './uploaders/youtube.js';
 import { instagramConnect, instagramDisconnect } from './uploaders/instagram.js';
 import { flowPrompts } from './services/flowprompts.js';
-import { checkPacks } from './services/packImport.js';
-import { parsePacks } from './services/pack.js';
 
 const rel = (project) => JSON.parse(JSON.stringify(project).split(config.baseUrl).join('')); // browser uses same-origin URLs
 const abs = (project) => JSON.parse(JSON.stringify(project).replace(/"(\/(?:media|assets)\/)/g, `"${config.baseUrl}$1`));
@@ -371,7 +369,7 @@ export function createApp() {
   }));
   app.post('/api/plan/:id/script-from-text', wrap(async (req, res) => {
     const item = await Plan.findById(req.params.id);
-    const script = await scriptFromText(req.body.text, item.topic, item.kind);
+    const script = await scriptFromText(req.body.text, item.topic, item.kind, item.formatId);
     res.json(await Plan.findByIdAndUpdate(item._id, { script }, { new: true }));
   }));
   // write the missing scripts of a day in the background (Home page: "Write scripts")
@@ -441,22 +439,6 @@ export function createApp() {
     const start = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.startDate || '')) ? req.body.startDate : todayIST();
     res.json(await importOwnScripts({ text, startDate: start }));
   }));
-  // Script Pack: scripts written outside (fixed JSON format). Used word for word, nothing is rewritten by the software's AI.
-  const packInput = (req) => { const t = req.body?.text ?? req.body?.pack; if (t == null || t === '') { const e = new Error('Script Pack paste karo'); e.status = 400; throw e; } if (typeof t === 'string' && t.length > 400000) { const e = new Error('Pack bahut bada hai, do hisson mein daalo'); e.status = 400; throw e; } return t; };
-  app.post('/api/pack/check', wrap(async (req, res) => {
-    try { res.json(checkPacks(packInput(req))); } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
-  }));
-  app.post('/api/pack/import', wrap(async (req, res) => {
-    let packs;
-    try { packs = parsePacks(packInput(req)); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
-    const start = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.startDate || '')) ? req.body.startDate : todayIST();
-    const r = await importPacks(packs, { startDate: start });
-    if (!r.created && r.warnings.length) return res.status(400).json({ error: r.warnings.slice(0, 3).join(' | '), ...r });
-    res.json(r);
-  }));
-  const docFile = (name) => wrap(async (_req, res) => { try { res.type('text').send(await fs.readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs', name), 'utf8')); } catch { res.status(404).type('text').send(`docs/${name} nahi mila`); } });
-  app.get('/api/pack/prompt', docFile('SCRIPT_PACK_PROMPT.txt')); // the master prompt to paste into a NEW chat with Claude
-  app.get('/api/pack/example', docFile('example-pack.json'));
   // Weekly plan from a PDF / image / text: { text?, file?: { name, mime, data(base64) }, startDate?, brief? }
   app.post('/api/plan/week/import', wrap(async (req, res) => {
     const { text = '', file = null, startDate, brief = '' } = req.body || {};

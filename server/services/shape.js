@@ -11,11 +11,12 @@ export const DEFAULT_LAYOUT = {
 };
 
 /** per-format placement of the hook / captions (keep in sync with VARIANT_LAYOUT in src/remotion/Reel.tsx) */
-export const VARIANTS = ['classic', 'headline', 'kinetic', 'frame', 'cinema'];
+export const VARIANTS = ['classic', 'headline', 'kinetic', 'frame', 'cinema']; // 'toon' (cartoon reels) is set by the pipeline, never picked at random
 export const VARIANT_LAYOUT = {
   classic: {},
   headline: { hookY: 0.17, hookSize: 0.6, capY: 0.62, ctaY: 0.86 },
   kinetic: { hookY: 0.2, capY: 0.55, capSize: 1.5, ctaY: 0.84 },
   frame: { hookY: 0.115, hookSize: 0.6, capY: 0.79, capSize: 0.9, shlokY: 0.44, ctaY: 0.91 },
   cinema: { hookY: 0.08, hookSize: 0.5, capY: 0.915, capSize: 0.62, shlokY: 0.45, ctaY: 0.78, showProgress: false },
+  toon: { hookY: 0.15, hookSize: 1, capY: 0.8, capSize: 1, ctaY: 0.5, showProgress: false, showGrain: false, showDust: false, showShlok: false },
 };
