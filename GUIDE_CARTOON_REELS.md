@@ -13,7 +13,8 @@
 | 2 naye formats | `rahasya` = "X ke 6 raaz" numbered list, `leela` = "Krishna ne ye kyun kiya?" ka jawab |
 | Mascot | Built-in cartoon Bal Krishna (8 poses: idle, happy, shock, think, point, pray, sad, laugh). Palkein jhapakti hain, bolte waqt munh hilta hai. Chaho to apne PNG laga sakte ho |
 | Toon layout | Upar title, "रहस्य #3" sticker, badge ("18 साल बंद!"), niche caption strip, end mein number bubbles wala question |
-| Backgrounds | Flat cartoon jagah (khali), AI image provider se. Mascot upar se Remotion lagata hai, isliye **chehra har scene mein same rehta hai** |
+| Scenes | **Har line ek poori cartoon painting**: Krishna, Yashoda maiya, Mahadev, Ganesha jaise characters kaam karte dikhte hain (AI image provider se). Har character ka fixed look (character bible) har prompt mein jata hai taaki chehra scenes mein milta-julta rahe |
+| Mascot | Ab sirf **fallback**: agar kisi scene ki picture na ban paye (limit khatam) to built-in vector background + mascot dikhta hai. Hamesha chahiye to `.env` mein `CARTOON_MASCOT=always`, bilkul nahi chahiye to `never` |
 | Script writer | Naya prompt: har line = 1 fact = 1 picture, hook, re-hook, ending question, fact bank, "kaha jaata hai" rule. Lint check: pose variety, scene mein log nahi, items 5-7, Devanagari |
 | Captions | Devanagari, 3-4 word, key word peela (Settings mein Roman bhi chun sakte ho) |
 | Sound effects | Pop / whoosh / bell, khud synthesize hote hain (koi file download nahi) |
@@ -67,7 +68,8 @@ Bure topic: "motivation", "life lesson", "overthinking" jaise abstract. Wo puran
 Isliye pehli video ke baad: backgrounds mein log to nahi aa rahe? mascot sahi side par? caption saaf? Kuch bura lage to batao, adjust kar denge.
 
 ## 9. Common dikkatein
-- **Background mein insaan aa gaya:** flux model kabhi-kabhi ignore karta hai. Reel ko Regenerate karo ya editor mein us scene ki image badlo. Lint pehle se scene prompt mein "people" rokta hai.
+- **Scene mein character ka chehra alag lag raha hai:** image AI scenes ke beech chehra poori tarah yaad nahi rakhta. Character bible (`CHARACTERS` in server/services/cartoon.js) usse kaafi sambhalta hai; apna look wahan badal sakte ho.
+- **Purani imported scripts mein khali-jagah wale scenes hain:** unhe Plan se hata kar dobara import karo (naya structure naye prompt se banega).
 - **Mascot nahi dikha:** video `variant: toon` hai? Project JSON mein `style.variant` dekho. Purani videos (jo pehle bani thi) cartoon nahi hongi.
 - **Caption mein khali dibbe:** Google Fonts load nahi hue (internet). Render machine par net chahiye.
 - **Cartoon nahi aa raha:** Settings -> content mode "Sirf cartoon" karo ya plan item mein format "Rahasya list (cartoon)" chuno.
@@ -114,3 +116,12 @@ Ek file mein kai din / kai reels daal sakte ho, bas har ek ke upar `Reel:` line 
 - "रहस्य 1:" / "Mystery 2" jaise label alag line mein (wo bol diye jayenge; sticker automatic lagta hai).
 - Pose, scene ya background ka description (AI khud jodta hai).
 - Roman Hindi, shlok / Sanskrit, "like follow subscribe" (wo end card par apne aap aata hai).
+
+## 13. 30 second fast reels + sahi deity ke visuals
+- **Cartoon reels ab 28-32 sec ki hain, aur fast:** script ~70-85 words, `rahasya` mein 3 (ya 4) points, voice pace tez (Sarvam 1.18, ElevenLabs speed khud set), har ~2 sec par nayi picture, title 2.6 sec mein hat jata hai.
+- **Deity detect hoti hai:** topic / script mein Mahadev, Shiv, Neelkanth, Kailash jaise shabd zyada hon to video "Mahadev wali" maani jati hai (aur Krishna, Kanha, Gokul jaise zyada hon to Krishna wali). Us video ke har scene ke prompt mein usi ka fixed look jata hai. Mahadev wali video mein Krishna ka look hata diya jata hai aur prompt mein likha jata hai "Lord Shiva has no peacock feather and no flute; he is not Krishna". Mahadev ki video mein mascot (Krishna) kabhi nahi dikhta.
+- Facts bhi usi deity ke fact bank se aate hain (`CARTOON_FACTS_SHIVA` in server/formats.js).
+- Ek hi video mein dono ho (jaise Ganesh ji ki katha) to jis ka zikr zyada ho wo main maana jata hai; dusre character ka naam scene mein likha ho to uska look bhi jud jata hai.
+- Demo: `examples/own-scripts-cartoon.txt` (3 reels, ~30 sec).
+- **Mascot env:** `CARTOON_MASCOT=never` (mascot kabhi nahi), `fallback` (default: sirf jis scene ki picture na bane), `always` (har scene). Mahadev ki video mein hamesha never.
+- **Instagram "ProcessingFailedError":** ab apne aap IG-safe copy (H.264/AAC, 30 fps, faststart) bana ke ek baar dobara upload hota hai. Har baar safe copy chahiye to `IG_NORMALIZE=always`.

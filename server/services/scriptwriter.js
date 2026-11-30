@@ -3,8 +3,8 @@
 // - picks teaching candidates (grounding) that were NOT used recently
 // - writes draft -> editor polish -> automatic quality check (word count, banned phrases, weak hook, repeated hook)
 import { config } from '../config.js';
-import { CARTOON_FACTS, FACT_BANK, PILLARS, cartoonTargetSec, formatById, hookStyleById, lengthPlan, pickFormat, pickHookStyle, pillarById, randomTargetSec } from '../formats.js';
-import { POSES, POSE_HELP, applyTags, inferItems, isPose, mentionsPeople } from './cartoon.js';
+import { FACT_BANK, cartoonFacts, PILLARS, cartoonTargetSec, formatById, hookStyleById, lengthPlan, pickFormat, pickHookStyle, pillarById, randomTargetSec } from '../formats.js';
+import { POSES, POSE_HELP, applyTags, detectDeity, inferItems, isPose, namesCharacter } from './cartoon.js';
 import { candidateVerses, verseById } from '../verses.js';
 import { asContents, callGemini, validateScript, ensureVoiceText, LANGUAGE_RULES } from './gemini.js';
 
@@ -193,7 +193,7 @@ Return the improved script as JSON ONLY.`;
 
 // ================================================================== CARTOON formats (rahasya list / leela): bright cartoon explainer with a mascot
 const CARTOON_CRAFT = `
-CARTOON EXPLAINER RULES (this is NOT a lecture and NOT a sad late-night story: it is a bright, wonder-filled cartoon for Instagram Reels / YouTube Shorts; a friendly cartoon Bal-Krishna mascot is on screen in every scene and the viewer sees a new cartoon picture every ~3 seconds)
+CARTOON EXPLAINER RULES (this is NOT a lecture and NOT a sad late-night story: it is a bright, wonder-filled cartoon for Instagram Reels / YouTube Shorts; every line becomes ONE full cartoon painting of the story, like a children's animated mythology series, and the viewer sees a new picture every ~3 seconds)
 C1. HOOK: line 1 must stop a stranger within 2 seconds: a surprising number or claim, or a question they cannot answer ("जगन्नाथ पुरी के 7 रहस्य", "कन्हा ने माखन चुराया। पर *क्यों*?"). Max 8 words. hook_text = the same idea as a big on-screen title (max 7 words, written in Devanagari).
 C2. ONE FACT PER LINE, ONE PICTURE PER LINE: every line is ONE clear idea of 5-11 words that can be drawn as ONE cartoon scene. Never two facts in one line. Line lengths should vary (a 4-word punch line next to a 10-word line).
 C3. WONDER TONE: simple everyday Hindi, like telling an amazing story to a curious child; short punchy lines; a little humour is welcome. Never preach, never "हमें सीखना चाहिए", no sermon, no lecture.
@@ -211,32 +211,35 @@ C9. GOLD STANDARD (match the rhythm, never copy the words):
    "लोग कहते हैं, बस शरारत थी। पर कहानी कुछ और है..."   pose point
    Notice: a question hook, one object per line, a small twist, a re-hook, simple words.`;
 
-const CARTOON_FIELDS = `
+const DEITY_RULE = (d) => (d === 'shiva' ? 'MAIN CHARACTER: Mahadev (Lord Shiva). EVERY scene picture shows Mahadev (or the other characters of this story: Parvati, Ganesha, Nandi, Bhagiratha ...). NEVER show or mention Krishna in the pictures or in the words.' : d === 'krishna' ? 'MAIN CHARACTER: Krishna (child Krishna when the story is from his childhood). Never show Mahadev unless the story itself needs him.' : 'MAIN CHARACTER: the deity / hero of the topic. Every picture shows the characters of THIS story only; never add Krishna or Mahadev unless the topic is about them.');
+const SCENE_EXAMPLE = (d) => (d === 'shiva' ? 'Mahadev sitting in deep meditation on a snowy Kailash peak, a snake around his neck and the crescent moon glowing in his hair, calm blue-grey light, Nandi resting nearby' : 'little Krishna standing on a wooden stool stretching up to a clay butter pot hanging on a rope, laughing, in a cosy village kitchen, warm morning light, Yashoda maiya sleeping in the background');
+const CARTOON_FIELDS = (deity) => `
 FIELDS (per line)
 - "speak": the line exactly as the narrator says it, in Devanagari (Hindi words) + Latin (English words), see LANGUAGE above. Commas / "।" / "..." where a human pauses. Wrap exactly 1 key word per line in *asterisks* (it is shown in yellow on screen). No Roman Hindi.
 - "pose": the mascot's emotion for this line, ONE of: ${POSES.map((p) => `${p} (${POSE_HELP[p]})`).join(' | ')}. Use at least 4 different poses in the video and never the same pose in 3 lines in a row. The first line is usually shock or think, the last line usually point, think or happy.
-- "scene": English prompt for the BACKGROUND picture of this line: a flat cartoon PLACE with objects, light and colour mood, 15-30 words (example: "a cozy village kitchen with a clay pot hanging high on a rope, warm morning light, clay floor"). The place must be EMPTY: NO people, NO children, NO faces, NO Krishna, NO silhouettes (the mascot is added automatically). Plain open floor / ground in the lower third. Every line gets a DIFFERENT place / object / colour mood from its neighbours. No text or letters in the picture.
+- "scene": English prompt for the cartoon PICTURE of this line, 20-35 words: WHO is in it (always use the exact character names: Krishna, Yashoda maiya, gopis, Mahadev, Parvati, Ganesha, Arjuna ...), what they are DOING (a clear action and a clear emotion on the faces), WHERE (the place), the key objects, the light and colour mood. Example (another story, do NOT copy): "${SCENE_EXAMPLE(deity)}". Show the story literally, one moment per picture, with cute expressive cartoon characters. Every line a DIFFERENT moment / angle / colour mood from its neighbours. No text or letters in the picture.
 - "badge": OPTIONAL, at most 3 words (Devanagari or digits), a punchy sticker for the single most surprising line of an item, e.g. "18 साल बंद!". At most 4 badges in the whole video, usually fewer. Empty string when not needed.
 - "visual": 2-4 word stock-footage search fallback (rarely used).`;
 
-const factBlock = (fmt) => `\nFACT BANK (use only these facts or facts you are 100% sure are widely known; [M] = popular belief, say "कहा जाता है"):\n${CARTOON_FACTS.map((f) => `- ${f}`).join('\n')}${fmt.id === 'leela' ? `\n- Also well-known Mahabharat / Bhagavatam episodes that the topic itself names.` : ''}`;
+const factBlock = (fmt, deity = '') => `\nFACT BANK (use only these facts or facts you are 100% sure are widely known; [M] = popular belief, say "कहा जाता है"):\n${cartoonFacts(deity).map((f) => `- ${f}`).join('\n')}${fmt.id === 'leela' ? `\n- Also well-known Mahabharat / Bhagavatam episodes that the topic itself names.` : ''}`;
 
 function cartoonDraftPrompt(topic, spec, notes) {
-  const { fmt, plan, recentHooks } = spec;
-  return `You are the head writer of a Hindi/Hinglish faceless Krishna-stories channel for Instagram Reels / YouTube Shorts (audience: Indians aged 12-45, families, bhakti + curiosity). Every video is a CARTOON explainer with a friendly cartoon Bal-Krishna mascot.
+  const { fmt, plan, recentHooks, deity } = spec;
+  return `You are the head writer of a Hindi/Hinglish faceless mythology channel (Krishna, Mahadev, Mahabharat) for Instagram Reels / YouTube Shorts (audience: Indians aged 12-45, families, bhakti + curiosity). Every video is a CARTOON explainer told as full cartoon paintings, one per line.
 
 TOPIC: ${topic}
 ${notes ? `CREATOR'S NOTES FOR THIS VIDEO (follow them): ${notes}\n` : ''}FORMAT: "${fmt.label}" - ${fmt.desc}
 STRUCTURE: ${fmt.structure}
 Hook flavour examples (inspiration only, do NOT copy): ${fmt.hooks.map((h) => `"${h}"`).join(' / ')}
 
-LENGTH: the finished video must run about ${plan.sec} seconds. Write ${plan.min}-${plan.max} spoken words in total (target ${plan.target}) across ${plan.minLines}-${plan.maxLines} lines.${fmt.list ? ' Use 5, 6 or 7 items (6 is ideal for this length).' : ''}
+LENGTH: the finished video must run about ${plan.sec} seconds. Write ${plan.min}-${plan.max} spoken words in total (target ${plan.target}) across ${plan.minLines}-${plan.maxLines} lines.${fmt.list ? ` Use ${fmt.items.join(' or ')} items (${fmt.items[0]} is ideal for this length).` : ''} It is a FAST reel: every line carries a fact, no filler.
 Do NOT reuse or paraphrase these recent hooks:
 ${recentHooks.length ? recentHooks.slice(0, 12).map((h) => `- ${h}`).join('\n') : '(none)'}
-${factBlock(fmt)}
+${factBlock(fmt, deity)}
+${DEITY_RULE(deity)}
 ${CARTOON_CRAFT}
 ${LANGUAGE_RULES}
-${CARTOON_FIELDS}
+${CARTOON_FIELDS(deity)}
 ${fmt.list ? '- "item": the number of the list item this line belongs to (1..N). The title line (line 1) and the closing lines get "item": 0. Each item has 2 (at most 3) consecutive lines. The number sticker is added automatically, do not write it in "speak".' : '- "item": always 0 for this format.'}
 
 Return JSON ONLY:
@@ -252,20 +255,21 @@ hashtags: 8-10, mix broad (#krishna #bhakti #mahabharat) and topic-specific.`;
 }
 
 function cartoonPolishPrompt(draft, spec, issues) {
-  const { fmt, plan } = spec;
-  return `You are a ruthless short-form video editor and Hindi copywriter. Below is a DRAFT script (JSON) for a bright CARTOON explainer reel with a Bal-Krishna mascot, format "${fmt.label}". Make it genuinely better, not just reworded.
+  const { fmt, plan, deity } = spec;
+  return `You are a ruthless short-form video editor and Hindi copywriter. Below is a DRAFT script (JSON) for a bright, FAST 30-second CARTOON explainer reel, format "${fmt.label}". Make it genuinely better, not just reworded.
 
 CHECKLIST
 1. Hook: would a stranger stop scrolling within 2 seconds? Surprising number / claim / unanswerable question, max 8 words. If it is generic, rewrite it sharper.
 2. Delete every generic sentence ("बहुत खास", "बहुत प्यारे"); replace it with a concrete object, name or number. One fact per line, 5-11 words, vary the rhythm.
 3. Keep ${plan.min}-${plan.max} spoken words and ${plan.minLines}-${plan.maxLines} lines.
-4. ${fmt.list ? 'Items: 5-7 items, 2 lines each, numbered 1..N in "item" (title line and closing lines have item 0); the STRONGEST item is last; item 1 already surprises.' : 'The answer is NOT given in the first lines; there is a re-hook near the middle and the real reason lands around 70%.'}
+4. ${fmt.list ? `Items: ${fmt.items.join(' or ')} items, 2 lines each, numbered 1..N in "item" (title line and closing lines have item 0); the STRONGEST item is last; item 1 already surprises.` : 'The answer is NOT given in the first lines; there is a re-hook near the middle and the real reason lands around 70%.'}
 5. Facts: remove or soften anything that is not in the FACT BANK and not 100% certain (use "कहा जाता है"). No invented numbers, names or miracles. Respectful tone.
-6. Every "scene" describes an EMPTY cartoon place (no people / kids / faces / Krishna / silhouettes), 15-30 words, and differs from its neighbours. Every "pose" is one of: ${POSES.join(', ')}; at least 4 different poses, never 3 identical in a row.
+6. Every "scene" is a FULL cartoon picture (named characters doing one clear action with a clear emotion, in a place, 20-35 words) that shows exactly what the line says, and differs from its neighbours. Every "pose" is one of: ${POSES.join(', ')}; at least 4 different poses, never 3 identical in a row.
 7. "speak" stays Devanagari + English-in-Latin (never Roman Hindi), plain everyday spoken Hindi, exactly 1 *asterisk* word per line. Max 4 non-empty "badge" values, each max 3 words.
 8. The last 2 lines = a feeling / meaning line + a question that makes people comment. No "like / follow" in spoken lines.
 9. Keep the same JSON schema and field names.
-${issues.length ? `\nKNOWN PROBLEMS THAT MUST BE FIXED:\n${issues.map((i) => `- ${i}`).join('\n')}\n` : ''}${factBlock(fmt)}
+${DEITY_RULE(deity)}
+${issues.length ? `\nKNOWN PROBLEMS THAT MUST BE FIXED:\n${issues.map((i) => `- ${i}`).join('\n')}\n` : ''}${factBlock(fmt, deity)}
 
 DRAFT:
 ${JSON.stringify(draft)}
@@ -298,13 +302,14 @@ export function lintCartoon(script, spec) {
   if (script.lines.some((l, i) => i >= 2 && l.pose && l.pose === script.lines[i - 1].pose && l.pose === script.lines[i - 2].pose)) errors.push('The same mascot pose appears in 3 lines in a row; vary it');
   const noScene = script.lines.filter((l) => !l.scene || l.scene.length < 12).length;
   if (noScene) errors.push(`${noScene} lines have no "scene" background prompt (every line needs one, 15-30 words)`);
-  const people = script.lines.filter((l) => mentionsPeople(l.scene)).length;
-  if (people) errors.push(`${people} "scene" prompts mention people / Krishna / silhouettes: backgrounds must be EMPTY places (the mascot is added automatically)`);
+  const named = script.lines.filter((l) => namesCharacter(l.scene)).length;
+  if (named < script.lines.length * 0.5) errors.push('Most "scene" prompts must show the characters of the story by name (Krishna, Yashoda maiya, Mahadev ...) doing the action, not an empty place'); 
   const badges = script.lines.filter((l) => l.badge).length;
   if (badges > 4) errors.push(`${badges} badges: use at most 4`);
   if (fmt.list) {
     const items = [...new Set(script.lines.map((l) => l.item).filter((i) => i > 0))];
-    if (items.length < 4 || items.length > 7) errors.push(`A list needs 5-7 numbered items (now ${items.length}); number the lines with "item": 1..N`);
+    const [lo, hi] = fmt.items || [4, 7];
+    if (items.length < lo || items.length > hi) errors.push(`A list needs ${lo}-${hi} numbered items (now ${items.length}); number the lines with "item": 1..N`);
     const sizes = items.map((i) => script.lines.filter((l) => l.item === i).length);
     if (sizes.some((c) => c < 2 || c > 3)) errors.push('Every list item must have 2 (at most 3) lines');
     if (script.lines[0]?.item) errors.push('Line 1 is the title line: its "item" must be 0');
@@ -317,7 +322,7 @@ export function lintCartoon(script, spec) {
 }
 
 /** after validateScript: poses, item numbers and the sticker text for every cartoon line */
-function finishCartoon(s, fmt) {
+function finishCartoon(s, fmt, deity = '') {
   const cycle = ['shock', 'happy', 'think', 'point', 'laugh', 'idle'];
   s.lines.forEach((l, i) => {
     if (!isPose(l.pose)) l.pose = i === 0 ? 'shock' : cycle[i % cycle.length];
@@ -326,6 +331,7 @@ function finishCartoon(s, fmt) {
   });
   if (fmt.list) { inferItems(s.lines); applyTags(s.lines, fmt.tagWord); s.items = Math.max(0, ...s.lines.map((l) => l.item)); } else { s.lines.forEach((l) => { l.item = 0; l.tag = ''; }); s.items = 0; }
   s.cartoon = true;
+  s.deity = deity || detectDeity([s.title, s.hookText, ...s.lines.map((l) => l.speak)].join(' '));
 }
 
 // ------------------------------------------------------------------ main
@@ -337,7 +343,7 @@ function normalize(raw, spec) {
   s.pillar = spec.pillar?.id || pillarById(raw.pillar)?.id || '';
   s.hookStyle = spec.hookStyle.id; // the style we asked for, so the tag is always right
   s.lines.forEach((l) => { if (!l.visual) l.visual = spec.topic; if (!l.image) l.image = `${l.visual}, cinematic, moody lighting`; });
-  if (spec.fmt.cartoon) finishCartoon(s, spec.fmt);
+  if (spec.fmt.cartoon) finishCartoon(s, spec.fmt, spec.deity);
   return s;
 }
 
@@ -346,9 +352,10 @@ function normalize(raw, spec) {
  */
 export async function generateScript(topic, ctx = {}) {
   const fmt = formatById(ctx.formatId) || formatById(pickFormat({ recent: ctx.recentFormats || [] }));
-  const plan = lengthPlan(ctx.targetSec || (fmt.cartoon ? cartoonTargetSec(fmt) : randomTargetSec()), fmt.shlok);
+  const plan = lengthPlan(ctx.targetSec || (fmt.cartoon ? cartoonTargetSec(fmt) : randomTargetSec()), fmt.shlok, fmt.wps);
   const cands = candidateVerses(topic, ctx.recentVerseIds || [], fmt.shlok ? 6 : 4);
   const spec = {
+    deity: detectDeity(`${topic} ${ctx.notes || ''}`),
     fmt, plan, cands, topic, recentHooks: ctx.recentHooks || [], recentVerseIds: ctx.recentVerseIds || [],
     pillar: pillarById(ctx.pillar), // null = the writer picks one of the 3 pillars
     hookStyle: hookStyleById(pickHookStyle(ctx.recentHookStyles || [])),

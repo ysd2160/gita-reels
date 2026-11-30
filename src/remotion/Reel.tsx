@@ -63,7 +63,7 @@ export type ReelProps = {
   /** cartoon reels only */
   sfx?: { url: string; at: number; volume: number }[];
   mascot?: { urls?: Record<string, string> };
-  toon?: { items: number; tagWord?: string };
+  toon?: { items: number; tagWord?: string; mascot?: 'fallback' | 'always' | 'never' };
 };
 
 export const DEFAULT_LAYOUT: Record<'short' | 'long', Layout> = {

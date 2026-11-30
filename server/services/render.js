@@ -49,6 +49,9 @@ export async function renderReel(inputProps, outputLocation, onProgress = () => 
       await renderMedia({
         composition, serveUrl, inputProps, outputLocation,
         codec: 'h264',
+        pixelFormat: 'yuv420p', // Instagram / YouTube need 4:2:0
+        audioCodec: 'aac',
+        enforceAudioTrack: true, // never a video without an audio stream (Instagram can refuse those)
         crf: config.render.crf,
         x264Preset: config.render.preset,
         concurrency: p.concurrency,

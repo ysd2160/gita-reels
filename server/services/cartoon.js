@@ -22,8 +22,48 @@ export const isPose = (p) => POSES.includes(p);
 export const TOON_TEMPLATES = ['toon-sunrise', 'toon-meadow', 'toon-night']; // palettes in src/remotion/templates.ts
 
 /** art style for the BACKGROUNDS of a cartoon reel. The mascot is NOT drawn by the image model (it would change face in every picture): it is added by Remotion on top. */
-export const TOON_PREFIX = 'flat 2D vector cartoon illustration, children\'s storybook style, bold clean shapes, soft gradients, bright cheerful saturated colours, simple tidy background details, an empty scene with nobody in it, plain open ground in the lower third';
-export const TOON_SUFFIX = 'empty place, no people, no characters, no faces, no text, no letters, no watermark, vertical composition';
+export const TOON_PREFIX = 'flat 2D vector cartoon illustration in the style of a children\'s animated Indian mythology series, bold clean outlines, bright cheerful saturated colours, soft gradients, cute expressive characters with big eyes, a full story scene with the characters doing the action, consistent character design';
+export const TOON_SUFFIX = 'vertical composition, no text, no letters, no watermark, not a photo, not realistic';
+
+/** the same look for the same character in every picture of a reel (image models forget faces between pictures, so the description is repeated) */
+export const CHARACTERS = [
+  { re: /\b(krishna|kanha|kanhaiya|kaanha|gopal|bal krishna|little krishna|murlidhar|giridhari)\b/i, look: 'Krishna: cute chubby child with smooth blue skin, big friendly eyes, golden crown with a peacock feather, yellow dhoti, small flute' },
+  { re: /\b(yashoda|maiya|mother yashoda)\b/i, look: 'Yashoda maiya: kind village mother in an orange saree with gold bangles' },
+  { re: /\b(nand baba|nanda)\b/i, look: 'Nand baba: gentle village chief with a white moustache and turban' },
+  { re: /\b(gopi|gopis|milkmaid|milkmaids)\b/i, look: 'gopis: village women in colourful sarees with clay pots' },
+  { re: /\b(sudama)\b/i, look: 'Sudama: thin poor brahmin in a simple white dhoti holding a small cloth bundle' },
+  { re: /\b(kamsa|kans)\b/i, look: 'Kamsa: angry king in dark robes with a big black crown' },
+  { re: /\b(vasudev|vasudeva)\b/i, look: 'Vasudev: young prince in simple robes carrying a baby in a basket' },
+  { re: /\b(kaliya)\b/i, look: 'Kaliya: huge black snake with five hoods' },
+  { re: /\b(indra)\b/i, look: 'Indra: king of the gods with a golden crown and a lightning bolt' },
+  { re: /\b(arjun|arjuna)\b/i, look: 'Arjuna: young warrior prince with a bow, simple golden armour' },
+  { re: /\b(duryodhan|duryodhana)\b/i, look: 'Duryodhana: proud prince in red and gold royal clothes with a mace' },
+  { re: /\b(draupadi)\b/i, look: 'Draupadi: graceful queen in a blue saree with long black hair' },
+  { re: /\b(shiva|shiv|mahadev|bholenath|neelkanth|nilkanth|nataraja)\b/i, look: 'Mahadev: calm blue-grey skinned Lord Shiva with matted hair, crescent moon, a third eye on the forehead, a snake around the neck, holding a trishul' },
+  { re: /\b(parvati|gauri)\b/i, look: 'Parvati: gentle goddess in a red saree with a gold crown' },
+  { re: /\b(ganesh|ganesha|ganpati)\b/i, look: 'Ganesha: cute elephant-headed boy with big ears, a small trunk and a modak' },
+  { re: /\b(nandi)\b/i, look: 'Nandi: friendly white bull' },
+  { re: /\b(bhagirath|bhagiratha)\b/i, look: 'Bhagiratha: old sage-king with a long beard in saffron clothes' },
+  { re: /\b(kamadeva|kamdev)\b/i, look: 'Kamadeva: young handsome god with a sugarcane bow' },
+];
+/** who a video is about: 'shiva' | 'krishna' | '' (from the topic + script text). Decides the main character of EVERY picture, so a Mahadev reel never draws Krishna */
+export function detectDeity(text) {
+  const t = String(text || '');
+  const s = (t.match(/महादेव|शिव|भोले|नीलकंठ|शंकर|कैलाश|जटा|mahadev|shiv|shankar|bholenath|neelkanth|kailash/gi) || []).length;
+  const k = (t.match(/कृष्ण|कान्हा|कन्हा|गोविंद|यशोदा|गोकुल|वृंदावन|गोवर्धन|दामोदर|मुरली|द्वारका|कालिया|सुदामा|krishna|kanha|yashoda|gokul|vrindavan|govardhan|damodar|dwarka|kaliya|sudama/gi) || []).length;
+  return s > k ? 'shiva' : k > s ? 'krishna' : '';
+}
+const MAIN = { shiva: CHARACTERS.find((c) => /shiva/.test(c.re.source))?.look, krishna: CHARACTERS[0].look };
+/** adds the look of every named character (max 3) to a scene prompt; a scene that names nobody gets the video's main deity (never a random blue god) */
+export function applyBible(scene, deity = '') {
+  const s = String(scene || '');
+  let looks = CHARACTERS.filter((c) => c.re.test(s)).map((c) => c.look).slice(0, 3);
+  if (deity === 'shiva') looks = looks.filter((l) => !/^Krishna:/.test(l)); // Mahadev videos never draw Krishna
+  if (MAIN[deity] && !looks.includes(MAIN[deity]) && (!looks.length || /\b(god|lord|deity|divine|bhagwan|hero)\b/i.test(s))) looks.unshift(MAIN[deity]);
+  const extra = deity === 'shiva' ? ' (Lord Shiva has no peacock feather and no flute; he is not Krishna)' : '';
+  return looks.length ? `${s}. Character design: ${looks.slice(0, 3).join('; ')}${extra}` : s;
+}
+export const namesCharacter = (scene) => CHARACTERS.some((c) => c.re.test(String(scene || '')));
 
 const PEOPLE = /\b(person|people|man|men|woman|women|boy|girl|child|children|kid|kids|baby|face|faces|crowd|devotee|devotees|priest|sage|krishna|radha|gopi|gopis|villager|villagers|warrior|king|queen|mother|family|human|figure|silhouette)\b/i;
 /** a background prompt must describe a PLACE, not people (the mascot is the only character) */
@@ -58,6 +98,7 @@ export function finishCartoonScript(s, fmt) {
     s.items = Math.max(0, ...s.lines.map((l) => l.item || 0));
   } else { s.lines.forEach((l) => { l.item = 0; l.tag = ''; }); s.items = 0; }
   s.cartoon = true;
+  s.deity = s.deity || detectDeity([s.topic, s.title, s.hookText, ...s.lines.map((l) => l.speak || l.show || '')].join(' '));
   return s;
 }
 
@@ -165,6 +206,6 @@ export function planSfx(scenes, durationSec) {
     } else if (sc.badge) out.push({ name: 'pop', at: +(sc.start + 0.35).toFixed(2), volume: 0.3 });
     if (sc.item > 0) prevItem = sc.item;
   }
-  out.push({ name: 'ding', at: +Math.max(0, durationSec - 2.7).toFixed(2), volume: 0.3 });
+  out.push({ name: 'ding', at: +Math.max(0, durationSec - 2.4).toFixed(2), volume: 0.3 });
   return out;
 }

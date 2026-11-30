@@ -20,26 +20,19 @@ const t = async (name, fn) => {
 // ---------------------------------------------------------------- a fake Gemini that returns a good 16-line "rahasya" script
 const L = (speak, pose, item, scene, badge = '') => ({ speak, pose, item, scene, badge, visual: 'temple' });
 const GOOD = {
-  format_id: 'rahasya', hook_text: 'जगन्नाथ पुरी के 6 रहस्य',
+  format_id: 'rahasya', hook_text: 'महादेव के 3 रहस्य',
   lines: [
-    L('जगन्नाथ पुरी के 6 *रहस्य*', 'shock', 0, 'a grand ancient Indian temple with a tall spire and red flag at dusk, purple orange sky, empty stone courtyard'),
-    L('ये मंदिर चार धाम में से *एक* है।', 'idle', 1, 'a cartoon landscape with four glowing temple icons on a golden path, blue sky, open ground'),
-    L('यहाँ हर साल *रथ यात्रा* निकलती है।', 'happy', 1, 'a huge decorated wooden chariot with colourful flags on a wide sandy street, warm sunny sky, empty road', '3 रथ!'),
-    L('मूर्तियाँ *नीम* की लकड़ी की हैं।', 'think', 2, 'a neem tree with green leaves and carved wooden logs beside it, soft morning light, plain grass ground'),
-    L('कुछ सालों में नई मूर्तियाँ बनती हैं।', 'point', 2, 'a workshop with carved wood blocks and tools on a table, warm yellow lamps, wooden floor'),
-    L('पर असली राज़ तो *आगे* है...', 'shock', 0, 'a mysterious glowing doorway in an old stone wall at night, teal mist, stone steps'),
-    L('कहा जाता है, महाप्रसाद मिट्टी के *बर्तनों* में बनता है।', 'laugh', 3, 'rows of clay pots stacked on a wood fire in a big temple kitchen, orange glow, brick floor'),
-    L('और सबसे ऊपर वाला बर्तन *पहले* पकता है।', 'sad', 3, 'a tall stack of seven clay pots over a fire, smoke rising, dark brick wall, stone floor', '7 बर्तन'),
-    L('मान्यता है, शिखर का झंडा रोज़ *बदला* जाता है।', 'point', 4, 'a tall temple spire with a bright orange flag in a blue sky, white clouds, rooftop floor'),
-    L('कहा जाता है, इसे बदलने वाले ऊपर *चढ़ते* हैं।', 'happy', 4, 'a long steep stone stair climbing to a temple top under golden clouds, sunrise, stone ground'),
-    L('सिंहद्वार पर *लहरों* की आवाज़ नहीं आती।', 'pray', 5, 'a beach with gentle blue waves and a stone gateway in the distance, sunny sky, sandy ground'),
-    L('मान्यता है, अंदर जाते ही आवाज़ *बंद* हो जाती है।', 'shock', 5, 'an arched temple gate with soft glowing lamps, warm dusk light, stone floor'),
-    L('ये सबसे *हैरान* करने वाली बात है।', 'think', 6, 'a night sky full of stars over a silent temple courtyard, deep blue, plain ground'),
-    L('ऐसा क्यों होता है, कोई नहीं जानता।', 'laugh', 6, 'a giant glowing question mark made of lamps on a sandy beach, purple twilight, sand'),
-    L('तो आज तुम्हें कौन सा रहस्य सबसे *हैरान* कर गया?', 'point', 0, 'a bright sunrise over a golden temple dome, pink sky, wide courtyard'),
-    L('Number लिखो, बताओ ज़रा?', 'happy', 0, 'a colourful festival ground with lanterns and flags, evening glow, plain ground'),
+    L('महादेव के 3 *रहस्य*, जो कम लोग जानते हैं।', 'shock', 0, 'Mahadev sitting in meditation on a snowy Kailash peak, snake around his neck, crescent moon glowing, calm blue light'),
+    L('उनके हाथ में *त्रिशूल* रहता है।', 'idle', 1, 'Mahadev holding a big golden trishul on a rocky mountain top, bright sunrise, smiling calmly'),
+    L('माना जाता है, वो तीन *गुणों* का प्रतीक है।', 'think', 1, 'Mahadev pointing at three glowing lights above his trishul, purple evening sky', '3 गुण'),
+    L('उनकी जटाओं पर *अर्धचंद्र* सजा है।', 'happy', 2, 'Mahadev with matted hair and a glowing crescent moon, night sky full of stars, gentle smile'),
+    L('इसीलिए उन्हें *चंद्रशेखर* कहते हैं।', 'point', 2, 'Mahadev pointing to the crescent moon in his hair, Nandi bull beside him, soft blue night'),
+    L('हर शिव मंदिर के बाहर *नंदी* बैठे मिलते हैं।', 'laugh', 3, 'friendly white Nandi bull sitting outside a Shiva temple at dawn, Mahadev bowing a little in the doorway'),
+    L('मान्यता है, भक्त उनके कान में *मनोकामना* कहते हैं।', 'pray', 3, 'a devotee whispering to Nandi bull, Mahadev smiling behind, warm lamp light'),
+    L('तुम्हें कौन सा रहस्य सबसे *हैरान* कर गया?', 'point', 0, 'Mahadev laughing with his hands open, colourful sunrise over Kailash, flowers falling'),
+    L('Number लिखकर बताओ।', 'happy', 0, 'Mahadev, Parvati and Ganesha smiling together at a festival of lamps, evening glow'),
   ],
-  cta: 'कौन सा रहस्य? Comment करो', caption: 'कौन सा रहस्य सबसे हैरान करने वाला था?', hashtags: ['#krishna', '#jagannath'],
+  cta: 'कौन सा रहस्य? Comment करो', caption: 'कौन सा रहस्य सबसे हैरान करने वाला था?', hashtags: ['#mahadev', '#shiva'],
 };
 if (!LIVE) {
   globalThis.fetch = async (_url, opts) => {
@@ -61,7 +54,7 @@ const { planScenes, pickToonStyle } = await import('../server/services/pipeline.
 const { ART_STYLES, buildPrompt } = await import('../server/services/images.js');
 const { parseOwnScripts } = await import('../server/services/planner.js');
 const { scriptFromText } = await import('../server/services/gemini.js');
-const spec = { fmt: formatById('rahasya'), plan: lengthPlan(55, false), recentHooks: [] };
+const spec = { fmt: formatById('rahasya'), plan: lengthPlan(30, false, 2.6), recentHooks: [], deity: 'shiva' };
 
 console.log('\nFormats');
 await t('rahasya + leela are cartoon formats with structure and fact bank', () => {
@@ -76,9 +69,10 @@ await t('pickFormat modes: cartoon only / story only', () => {
 console.log('\nScript writer');
 let script;
 await t(LIVE ? 'LIVE Gemini writes a cartoon script' : 'cartoon script is generated, numbered and tagged (mock)', async () => {
-  script = await generateScript(LIVE ? 'Jagannath Puri ke 6 raaz' : 'Jagannath Puri ke raaz', { formatId: 'rahasya', targetSec: 55 });
+  script = await generateScript(LIVE ? 'Mahadev ke 3 raaz' : 'Mahadev ke raaz', { formatId: 'rahasya', targetSec: 30 });
   assert.equal(script.cartoon, true);
-  assert.ok(script.items >= 4 && script.items <= 7, `items ${script.items}`);
+  assert.ok(script.items >= 3 && script.items <= 4, `items ${script.items}`);
+  assert.equal(script.deity, 'shiva');
   assert.ok(script.lines.every((l) => C.isPose(l.pose) && l.image), 'every line has a pose + scene');
   assert.ok(script.lines.some((l) => /^रहस्य #\d$/.test(l.tag)), 'sticker tags');
   assert.equal(script.lines[0].tag, '');
@@ -88,14 +82,39 @@ await t(LIVE ? 'LIVE script passes lintCartoon (prints problems if not)' : 'the 
   if (LIVE && errs.length) console.log('       lint notes:', errs.join(' | '));
   if (!LIVE) assert.deepEqual(errs, []);
 });
-await t('lintCartoon catches: same pose, people in scene, broken items, Roman hook', () => {
+await t('lintCartoon catches: same pose, scenes without characters, broken items', () => {
   const bad = JSON.parse(JSON.stringify(GOOD));
   bad.lines.forEach((l) => { l.pose = 'idle'; });
-  bad.lines[2].scene = 'a boy and a girl smiling';
+  bad.lines.forEach((l) => { l.scene = 'an empty stone hall with lamps and pillars'; });
   bad.lines.forEach((l) => { l.item = 0; });
   bad.hookText = 'Jagannath Puri';
   const errs = lintCartoon({ ...bad, hookText: bad.hook_text, lines: bad.lines.map((l) => ({ ...l, show: '', badge: l.badge || '' })) }, spec).join('|');
-  assert.match(errs, /poses/); assert.match(errs, /people/); assert.match(errs, /numbered items/);
+  assert.match(errs, /poses/); assert.match(errs, /by name/); assert.match(errs, /numbered items/);
+});
+await t('character bible: named characters get their fixed look in the picture prompt', () => {
+  const p = C.applyBible('Krishna and Yashoda maiya with a rope and a pot, Mahadev watching');
+  assert.match(p, /blue skin/); assert.match(p, /Yashoda maiya: kind/); assert.match(p, /Mahadev: calm blue-grey/);
+  assert.equal(C.applyBible('an empty hall'), 'an empty hall');
+  assert.ok(C.namesCharacter('little Krishna laughing') && !C.namesCharacter('a temple'));
+  assert.match(buildPrompt(ART_STYLES.find((a) => a.id === 'toon-flat'), 'Krishna dancing'), /cartoon/);
+});
+await t('Mahadev reels never get Krishna: deity detection, bible, scene without a name', () => {
+  assert.equal(C.detectDeity('महादेव को नीलकंठ क्यों कहते हैं? समुद्र मंथन'), 'shiva');
+  assert.equal(C.detectDeity('कान्हा ने कालिया नाग को यमुना से भगाया'), 'krishna');
+  assert.equal(C.detectDeity('Ganesh ji ka sir: Parvati aur Shiv'), 'shiva');
+  const named = C.applyBible('Krishna and Mahadev talking', 'shiva');
+  assert.ok(!/Krishna: cute/.test(named) && /Mahadev: calm blue-grey/.test(named) && /not Krishna/.test(named));
+  const unnamed = C.applyBible('a poison pot glowing in a dark cave, everyone afraid', 'shiva');
+  assert.ok(!/Krishna/.test(unnamed.replace('not Krishna', '')) || /not Krishna/.test(unnamed)); // no named character -> still no Krishna look
+  assert.equal(C.applyBible('a lord blessing the village', 'shiva').includes('Mahadev: calm'), true);
+  assert.equal(C.applyBible('little Krishna laughing', 'krishna').includes('Krishna: cute'), true);
+});
+await t('30 s fast plan: ~70 spoken words, 9-12 lines, 3-4 items, faster voice pace', () => {
+  const plan = lengthPlan(30, false, formatById('rahasya').wps);
+  assert.ok(plan.target >= 65 && plan.target <= 80, `target ${plan.target}`);
+  assert.deepEqual(formatById('rahasya').items, [3, 4]);
+  assert.ok(formatById('rahasya').voice.pace >= 1.15 && formatById('leela').voice.pace >= 1.1);
+  for (const f of ['rahasya', 'leela']) { const [a, b] = formatById(f).sec; assert.ok(a >= 28 && b <= 32); }
 });
 await t('cleanScene / mentionsPeople', () => {
   assert.equal(C.mentionsPeople('a temple with a priest'), true);
@@ -104,13 +123,13 @@ await t('cleanScene / mentionsPeople', () => {
 });
 
 console.log('\nYour own scripts (Plan -> "Apni scripts paste karo")');
-await t('examples/own-scripts-cartoon.txt parses: 2 dated reels, formats rahasya + leela', async () => {
+await t('examples/own-scripts-cartoon.txt parses: 3 demo reels of ~30 s (leela, leela, rahasya)', async () => {
   const txt = await fs.readFile(path.join(process.cwd(), 'examples', 'own-scripts-cartoon.txt'), 'utf8');
   const { items, warnings } = parseOwnScripts(txt);
-  assert.equal(items.length, 2);
-  assert.deepEqual(items.map((i) => i.formatId), ['rahasya', 'leela']);
-  assert.deepEqual(items.map((i) => i.date), ['2026-11-28', '2026-11-29']);
-  assert.ok(items.every((i) => i.scriptText && i.scriptText.split('\n').length >= 12), 'script lines found');
+  assert.equal(items.length, 3);
+  assert.deepEqual(items.map((i) => i.formatId), ['leela', 'leela', 'rahasya']);
+  assert.ok(items.every((i) => i.date === '2026-12-01'));
+  for (const i of items) { const w = i.scriptText.replace(/\*/g, '').split(/\s+/).filter(Boolean).length; assert.ok(w >= 70 && w <= 95, `${i.topic}: ${w} words (30 s fast reel = 70-95)`); assert.ok(i.scriptText.split('\n').length >= 8); }
   assert.deepEqual(warnings, []);
 });
 await t('own text + format rahasya -> cartoon script (poses, scenes, numbered items)', async () => {
@@ -199,13 +218,28 @@ await t('no AI picture -> built-in vector backdrop that fits the scene (kind + m
   for (const x of sc) assert.equal(x.bg.seed % 2, x.side === 'right' ? 0 : 1);
 });
 
+console.log('\nInstagram');
+await t('IG-safe copy: H.264 yuv420p 30 fps + AAC stereo (Remotion ffmpeg, no install)', async () => {
+  const { makeInstagramSafe, ffmpegPath } = await import('../server/services/igsafe.js');
+  const { execFileSync } = await import('node:child_process');
+  const bin = ffmpegPath(); assert.ok(bin, 'ffmpeg path');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ig-'));
+  const src = path.join(dir, 'in.mp4');
+  // Remotion's ffmpeg is a slim build: only its nullsrc / anullsrc test sources exist
+  execFileSync(bin, ['-y', '-f', 'lavfi', '-i', 'nullsrc=size=540x960:rate=25:duration=2', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono', '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv444p', '-c:a', 'aac', src], { stdio: 'pipe' });
+  const out = await makeInstagramSafe(src);
+  const info = execFileSync(bin.replace(/ffmpeg(\.exe)?$/, (m) => m.replace('ffmpeg', 'ffprobe')), ['-v', 'error', '-show_entries', 'stream=codec_name,pix_fmt,r_frame_rate', '-of', 'default=nw=1', out]).toString();
+  assert.match(info, /h264/); assert.match(info, /yuv420p/); assert.match(info, /30\/1/); assert.match(info, /aac/);
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
 console.log('\nLook');
 await t('toon style + cartoon art style are wired', () => {
   const st = pickToonStyle({ templateId: 'toon-sunrise' });
   assert.equal(st.variant, 'toon'); assert.equal(st.artStyle, 'toon-flat'); assert.notEqual(st.templateId, 'toon-sunrise');
   const art = ART_STYLES.find((a) => a.id === 'toon-flat');
   assert.ok(art?.cartoon);
-  assert.match(buildPrompt(art, 'a temple'), /no people/);
+  assert.match(buildPrompt(art, 'a temple'), /cartoon illustration/);
 });
 await t('mascot art: all 8 poses give valid-looking SVG', async () => {
   const { build } = await import('esbuild');

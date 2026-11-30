@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import { config } from '../config.js';
 import { isAdminCtx } from '../context.js';
 import { deleteSecret, getSecret, setSecret } from '../services/settings.js';
+import { makeInstagramSafe } from '../services/igsafe.js';
 
 const GV = process.env.IG_GRAPH_VERSION || 'v25.0';
 const HOST = process.env.IG_GRAPH_HOST || 'graph.facebook.com'; // graph.instagram.com if your token is an Instagram-Login token
@@ -29,8 +30,24 @@ export async function instagramConnect({ userId, token }) {
 export const instagramDisconnect = () => deleteSecret('instagram');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Reels via resumable upload straight from disk (no public URL needed). */
+/** Reels via resumable upload straight from disk. If Instagram refuses the file ("ProcessingFailedError" / processing ERROR) an IG-safe copy is made (H.264/AAC, 30 fps, faststart) and the upload is tried ONCE more with a fresh container.
+ *  .env IG_NORMALIZE=always sends the safe copy every time. */
 export async function uploadInstagramReel({ file, caption }) {
+  const always = /^always$/i.test(process.env.IG_NORMALIZE || '');
+  let safe = '';
+  try {
+    if (always) { safe = await makeInstagramSafe(file); return await uploadOnce({ file: safe, caption }); }
+    return await uploadOnce({ file, caption });
+  } catch (e) {
+    const fileProblem = /ProcessingFailed|processing (ERROR|EXPIRED)|Instagram upload 4\d\d|2207\d+/i.test(String(e.message));
+    if (safe || !fileProblem) throw e;
+    console.warn(`[instagram] ${String(e.message).slice(0, 120)} -> IG-safe copy bana ke dobara try kar raha hu`);
+    safe = await makeInstagramSafe(file).catch((m) => { throw new Error(`${e.message} (IG-safe copy nahi ban saki: ${m.message})`); });
+    return uploadOnce({ file: safe, caption });
+  }
+}
+
+async function uploadOnce({ file, caption }) {
   const creds = await instagramCreds();
   if (!creds) throw new Error('Instagram connect nahi hai (Settings -> Instagram)');
   const { userId, token } = creds;

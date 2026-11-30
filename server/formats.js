@@ -43,22 +43,41 @@ export const FORMATS = [
   // These two copy what works in the reference reel: ONE recurring cartoon character, a new picture every ~3 s, a number sticker for every point,
   // big Devanagari captions and a closing question. The writer returns extra fields per line: pose, scene (empty background), tag/item, badge.
   {
-    id: 'rahasya', label: 'Rahasya list (cartoon)', shlok: false, cartoon: true, list: true, weight: 6, tagWord: 'रहस्य', sec: [48, 62],
+    id: 'rahasya', label: 'Rahasya list (cartoon)', shlok: false, cartoon: true, list: true, weight: 6, tagWord: 'रहस्य', sec: [28, 32], items: [3, 4], wps: 2.6,
     desc: 'Numbered raaz / facts (Krishna, Mahabharat, mandir, Gita) cartoon mascot ke saath: "7 rahasya" style, har point par number sticker.',
     topicStyle: 'a numbered list video about ONE famous thing (a temple, a Krishna leela, a Mahabharat character, a Gita idea): "<thing> ke 5/6/7 raaz" - curiosity, wonder, facts that make people say "arre ye to pata hi nahi tha"',
     hooks: ['Duniya ka sabse *mysterious* mandir.', 'Krishna ke 5 raaz jo school mein nahi bataye.', 'Karn ke 5 *dukh* jo koi nahi jaanta.'],
-    voice: { style: 'Narrate in energetic, wonder-filled Hinglish, like a friendly elder brother telling amazing mythology facts to a curious child: bright, fast-ish, with small dramatic pauses before each big fact and a smile in the voice. Not an announcer, not sleepy', pace: 1.1 },
-    structure: `LINE 1 = the title line (what the video is about + the number: "जगन्नाथ पुरी के 7 रहस्य") -> then N items (N = 5, 6 or 7), each item = EXACTLY 2 lines: line A = the shocking claim (max 9 words), line B = the one detail that makes it believable or amazing (max 10 words); every item carries its number: "item": 1..N (the sticker "रहस्य #k" is added automatically) -> the strongest item goes LAST (item N) -> final 2 lines = a short surprise / feeling line + the question that makes people comment ("तुम्हें कौन सा रहस्य सबसे *हैरान* कर गया? Number लिखो।"). Item 1 must already be a surprise (never start with the weakest fact). Use ONLY the FACT BANK below or facts you are 100% sure are widely known; for popular beliefs say "कहा जाता है" / "मान्यता है".`,
+    voice: { style: 'Narrate in energetic, wonder-filled Hinglish, like a friendly elder brother telling amazing mythology facts to a curious child: bright, quick and punchy (a fast reel), only tiny pauses before each big fact, a smile in the voice. Not an announcer, not sleepy', pace: 1.18 },
+    structure: `THIS IS A FAST 30-SECOND REEL: no filler, every line carries a fact. LINE 1 = the title line (what the video is about + the number: "महादेव के 3 रहस्य") -> then N items (N = 3 or 4; 3 is ideal), each item = EXACTLY 2 lines: line A = the shocking claim (max 9 words), line B = the one detail that makes it believable or amazing (max 10 words); every item carries its number: "item": 1..N (the sticker "रहस्य #k" is added automatically) -> the strongest item goes LAST (item N) -> final 2 lines = a short surprise / feeling line + the question that makes people comment ("तुम्हें कौन सा रहस्य सबसे *हैरान* कर गया? Number लिखो।"). Item 1 must already be a surprise (never start with the weakest fact). Use ONLY the FACT BANK below or facts you are 100% sure are widely known; for popular beliefs say "कहा जाता है" / "मान्यता है".`,
   },
   {
-    id: 'leela', label: 'Krishna ki leela (cartoon)', shlok: false, cartoon: true, list: false, weight: 5, sec: [34, 48],
+    id: 'leela', label: 'Krishna ki leela (cartoon)', shlok: false, cartoon: true, list: false, weight: 5, sec: [28, 32], wps: 2.6,
     desc: 'Krishna ki ek leela ya "Krishna ne ye kyun kiya?" sawaal ka jawab, cartoon mascot ke saath ek chhoti kahani.',
     topicStyle: 'ONE question about Krishna / Bal-Krishna / Mahabharat whose answer is a real, surprising reason (not a generic one): "Krishna ne makhan chori kyun ki?", "Krishna ne Govardhan ek ungli par kyun uthaya?", "Sudama ke chawal Krishna ko itne pyaare kyun the?"',
     hooks: ['Krishna ne makhan *chori* kyun ki?', 'Bhagwan ko *baandh* diya gaya. Kyun?', 'Sudama ke 2 *mutthi* chawal. Phir kya hua?'],
-    voice: { style: 'Narrate in warm, playful, wonder-filled Hinglish, like a loving grandmother telling a Krishna story to a child at bedtime, but lively: clear emotions, soft smile in the voice, small pauses before the twist. Not an announcer', pace: 1.04 },
-    structure: `LINE 1 = the question as a hook (max 8 words, the answer is NOT given yet) -> 2-3 scene lines that set the picture (who, where, one concrete object: matka, rassi, bansuri, parvat) -> the first WRONG / obvious answer people believe ("लोग कहते हैं... पर असली वजह कुछ और है") -> 2-3 lines that reveal the REAL reason step by step, each line adds one new thing, with the emotional peak around 70% -> ONE short line with the meaning for us today (simple words, not a sermon) -> last line = a question or a loop that makes people comment. Use ONLY well-known Bhagavatam / Mahabharat episodes; if a detail is a belief say "कहा जाता है".`,
+    voice: { style: 'Narrate in warm, playful, wonder-filled Hinglish, like a loving elder telling a mythology story to a child, but lively and quick (a fast reel): clear emotions, soft smile in the voice, tiny pause before the twist. Not an announcer', pace: 1.15 },
+    structure: `THIS IS A FAST 30-SECOND REEL (8-10 lines in total, no filler). LINE 1 = the question as a hook (max 8 words, the answer is NOT given yet) -> 1-2 scene lines that set the picture (who, where, one concrete object) -> the first WRONG / obvious answer people believe ("लोग कहते हैं... पर असली वजह कुछ और है") -> 2-3 lines that reveal the REAL reason step by step, with the emotional peak around 70% -> ONE short line with the meaning for us today (simple words, not a sermon) -> last line = a question or a loop that makes people comment. Use ONLY well-known Bhagavatam / Mahabharat episodes; if a detail is a belief say "कहा जाता है".`,
   },
 ];
+
+/** safe facts about Mahadev for the cartoon formats ([M] = popular belief: say "kaha jaata hai") */
+export const CARTOON_FACTS_SHIVA = [
+  'Mahadev ko Shiv, Shankar, Bholenath, Neelkanth aur Mahakal bhi kehte hain.',
+  'Samudra manthan mein nikle halahal vish ko Mahadev ne pi liya aur unka kanth neela ho gaya, isiliye ve Neelkanth kehlaye.',
+  '[M] Kaha jaata hai ki Mata Parvati ne vish ko unke gale mein hi rok diya.',
+  'Raja Bhagirath ki tapasya par Ganga dharti par aayi; unka tez vegh sambhalne ke liye Mahadev ne use apni jataon mein dharan kiya.',
+  'Mahadev ke mastak par ardhachandra hai, isiliye unhe Chandrashekhar kehte hain; unke haath mein trishul aur damru, gale mein naag rehta hai.',
+  'Nandi (bail) Mahadev ke vahan hain aur har Shiv mandir ke bahar mukh ki taraf baithe milte hain. Kailash parvat ko unka nivas maana jaata hai.',
+  'Shiv Puran ke anusaar Mahadev ki tapasya bhang karne aaye Kamadeva ko unki teesri aankh ki jwala ne bhasm kar diya.',
+  'Parvati ne Mahadev ko pati roop mein paane ke liye kathin tapasya ki; unka vivah Shiv-Parvati vivah ke roop mein jaana jaata hai.',
+  'Ganesh ji ki katha: Parvati ne ek balak banaya, krodh mein Mahadev se uska sir alag ho gaya, phir hathi ka sir lagakar use jeevan mila.',
+  'Bharat mein 12 jyotirlinga maane jaate hain: Somnath, Mallikarjun, Mahakaleshwar, Omkareshwar, Kedarnath, Bhimashankar, Kashi Vishwanath, Trimbakeshwar, Vaidyanath, Nageshwar, Rameshwaram, Grishneshwar.',
+  'Mahashivratri Mahadev ko samarpit parv hai; shivling par jal aur belpatra chadhane ki parampara hai.',
+  'Mahadev ka Ardhanarishwar roop Shiv aur Shakti ko ek hi sharir mein dikhata hai; Nataraja roop unke tandav ka roop hai.',
+  '[M] Bhasma ko sansaar ki naswarta ka prateek maana jaata hai.',
+];
+/** facts for the main deity of a video */
+export const cartoonFacts = (deity) => (deity === 'shiva' ? CARTOON_FACTS_SHIVA : deity === 'krishna' ? CARTOON_FACTS : [...CARTOON_FACTS, ...CARTOON_FACTS_SHIVA]);
 
 export const isCartoonFormat = (id) => !!formatById(id)?.cartoon;
 
@@ -103,11 +122,11 @@ export const CARTOON_FACTS = [
 ];
 
 /** target seconds -> how many words / lines the narrator can say */
-export function lengthPlan(targetSec, hasShlok) {
+export function lengthPlan(targetSec, hasShlok, wps = WORDS_PER_SEC) {
   let T = Math.round(Number(targetSec) || 45);
   T = Math.min(MAX_SEC, Math.max(hasShlok ? 40 : MIN_SEC, T));
   const speechSec = Math.max(14, T - 2 - (hasShlok ? CHANT_SEC : 0));
-  const target = Math.round(speechSec * WORDS_PER_SEC);
+  const target = Math.round(speechSec * wps);
   const lines = Math.max(7, Math.round(target / 7.5)); // ~7.5 words a line = a new picture every 2-4 seconds
   return { sec: T, target, min: Math.round(target * 0.88), max: Math.round(target * 1.12), lines, minLines: Math.max(6, lines - 3), maxLines: lines + 4 };
 }

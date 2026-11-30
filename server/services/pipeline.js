@@ -4,7 +4,7 @@ import path from 'node:path';
 import { config } from '../config.js';
 import { Reel } from '../models.js';
 import { MAX_SEC, formatById } from '../formats.js';
-import { TOON_TEMPLATES, cleanScene, finishCartoonScript, makeSfx, mascotUrls, pickBackdrop, planSfx, planToonOverlays } from './cartoon.js';
+import { TOON_TEMPLATES, applyBible, finishCartoonScript, makeSfx, mascotUrls, pickBackdrop, planSfx, planToonOverlays } from './cartoon.js';
 import { getSettings } from './settings.js';
 import { verseById } from '../verses.js';
 import { ensureVoiceText, generateLongScript } from './gemini.js';
@@ -112,7 +112,7 @@ async function attachVisuals(scenes, script, style, id, usedIds, shloks, { signa
     const sacred = shloks.some((s) => mid >= s.from && mid <= s.to);
     let v = null;
     if (hasAI && !vectorOnly) {
-      let scene = sacred ? pick(SACRED) : toon ? (cleanScene(sc.prompt || line.scene || line.image) || 'a bright colourful temple courtyard under a warm sky') : (sc.prompt || line.image);
+      let scene = sacred ? pick(SACRED) : toon ? applyBible(sc.prompt || line.scene || line.image || 'a bright colourful temple courtyard under a warm sky', script.deity) : (sc.prompt || line.image);
       if (sc.part) scene += `, ${VARIANTS[(sc.part - 1) % VARIANTS.length]}`;
       const r = await generateImage(buildPrompt(art, scene), path.join(dir, `scene${i}`));
       if (r) v = { type: 'image', url: `${config.baseUrl}/media/gen/${id}/${path.basename(r.file)}` };
@@ -124,7 +124,7 @@ async function attachVisuals(scenes, script, style, id, usedIds, shloks, { signa
     if (!v) { const lv = await findLocal('video', usedIds); if (lv) v = { type: 'video', url: lv.url, duration: lv.duration }; }
     }
     sc.type = v?.type || 'none';
-    sc.bg = toon && sc.type === 'none' ? pickBackdrop(cleanScene(sc.prompt || line.scene || line.image), i) : undefined; // no AI picture (limit / error): a built-in cartoon background instead of a blank one
+    sc.bg = toon && sc.type === 'none' ? pickBackdrop(sc.prompt || line.scene || line.image, i) : undefined; // no AI picture (limit / error): a built-in cartoon background instead of a blank one
     sc.url = v?.url || '';
     sc.vid = v?.vid || null;
     sc.trim = v?.type === 'video' ? +Math.max(0, Math.random() * Math.max(0, (v.duration || 0) - need - 0.2)).toFixed(1) : 0;
@@ -205,7 +205,7 @@ export async function prepareReel(id, { signal } = {}) {
       await Reel.updateOne({ _id: id }, { $set: { 'work.style': style } });
     }
     const usedIds = new Set((await Reel.find({ _id: { $ne: id } }).sort({ createdAt: -1 }).limit(12).select('visualIds')).flatMap((r) => r.visualIds || []));
-    const scenes = Array.isArray(work.scenes) && work.scenes.length ? work.scenes : planScenes(voice.lines, voice.durationSec, format, toon ? { min: 1.8, max: 3.6 } : undefined);
+    const scenes = Array.isArray(work.scenes) && work.scenes.length ? work.scenes : planScenes(voice.lines, voice.durationSec, format, toon ? { min: 1.3, max: 2.6 } : undefined); // cartoon reels are FAST: a new picture every ~2 s
     if (!work.scenes?.length) { await storyboard(scenes, script, { log }); await Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes } }); } // prompts saved: a resume does not ask again
     for (const sc of scenes) if (sc.type && sc.type !== 'none' && !(await sceneFileOk(sc))) { sc.type = undefined; sc.url = ''; }
     const resumedScenes = scenes.filter((s) => s.type && s.type !== 'none').length;
@@ -245,7 +245,7 @@ export async function prepareReel(id, { signal } = {}) {
       cta: script.cta,
       musicUrl: music ? (music.generated ? audioUrl(music.file) : music.url) : null,
       musicVolume: toon ? Math.min(config.music.volume, 0.14) : config.music.volume,
-      ...(toon ? { sfx, mascot: { urls: await mascotUrls() }, toon: { items: script.items || 0, tagWord: fmtDef?.tagWord || '' } } : {}),
+      ...(toon ? { sfx, mascot: { urls: await mascotUrls() }, toon: { items: script.items || 0, tagWord: fmtDef?.tagWord || '', mascot: script.deity === 'shiva' ? 'never' : /^(always|never)$/i.test(process.env.CARTOON_MASCOT || '') ? process.env.CARTOON_MASCOT.toLowerCase() : 'fallback' } } : {}),
       musicOn: true,
       channel: config.channelName,
       seed,

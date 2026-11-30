@@ -2,7 +2,7 @@ import { config } from '../config.js';
 import { VERSES, verseById } from '../verses.js';
 import { FORMATS, PILLARS, formatById, hookStyleById, pillarById } from '../formats.js';
 import { withKeys } from './keypool.js';
-import { POSES, POSE_HELP, finishCartoonScript, isPose } from './cartoon.js';
+import { POSES, POSE_HELP, detectDeity, finishCartoonScript, isPose } from './cartoon.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -238,21 +238,25 @@ export async function scriptFromText(text, topic, format = 'short', formatId = '
   const imageRules = '"image" = English AI-image prompt for that line (concrete scene + light + mood, 15-30 words, no close-up faces, prefer silhouettes/hands/symbolic objects/landscapes, no text), "visual" = 2-4 word stock search.';
   const cfmt = formatById(formatId);
   if (format !== 'long' && cfmt?.cartoon) { // the creator's own script for a CARTOON reel: words stay, structure (poses, backgrounds, numbered items) is added
-    const prompt = `The creator wrote this script for a bright CARTOON explainer reel about ${topic ? `"${topic}"` : 'Krishna / Mahabharat / a temple'} (format "${cfmt.label}") with a cartoon Bal-Krishna mascot. KEEP THEIR WORDS AND THEIR ORDER; only fix obvious typos and split into short lines (ONE fact per line, max 12 words). Keep each line in the script the creator used (Devanagari / Roman / mixed); never translate. Wrap 1 key word per line in *asterisks*.
+    const deity = detectDeity(`${topic} ${clean}`);
+    const deityRule = deity === 'shiva' ? 'MAIN CHARACTER: Mahadev (Lord Shiva): every picture shows Mahadev or the other characters of this story (Parvati, Ganesha, Nandi, Bhagiratha ...). NEVER show or mention Krishna.' : deity === 'krishna' ? 'MAIN CHARACTER: Krishna. Never show Mahadev unless the story needs him.' : 'MAIN CHARACTER: the hero of this story; never add Krishna or Mahadev unless the story is about them.';
+    const prompt = `The creator wrote this script for a bright CARTOON explainer reel about ${topic ? `"${topic}"` : 'Krishna / Mahabharat / a temple'} (format "${cfmt.label}"), told as full cartoon paintings, one per line. ${deityRule} KEEP THEIR WORDS AND THEIR ORDER; only fix obvious typos and split into short lines (ONE fact per line, max 12 words). Keep each line in the script the creator used (Devanagari / Roman / mixed); never translate. Wrap 1 key word per line in *asterisks*.
 SCRIPT:
 ${clean}
 
 For every line add:
 - "pose": ONE of ${POSES.map((p) => `${p} (${POSE_HELP[p]})`).join(' | ')}. At least 4 different poses, never the same pose in 3 lines in a row.
-- "scene": English prompt (15-30 words) for the BACKGROUND picture of that line: a flat cartoon PLACE with objects, light and colour mood. EMPTY: NO people, NO children, NO faces, NO Krishna, NO silhouettes. Every line a different place / object / colour. No text in the picture.
+- "scene": English prompt (20-35 words) for the cartoon PICTURE of that line: WHO is in it (exact names: Krishna, Yashoda maiya, gopis, Mahadev, Parvati, Ganesha, Arjuna ...), what they are DOING with a clear emotion, WHERE, key objects, light and colour mood. Show the line literally, one moment per picture, cute expressive cartoon characters. Every line a different moment / angle / colour. No text in the picture.
 - "badge": optional, max 3 words, a punchy sticker for the most surprising line of an item (max 4 in the video), else "".
 ${cfmt.list ? '- "item": number of the list item (1..N) the line belongs to; the title line and the closing lines get 0; every item has 2 (at most 3) consecutive lines.' : '- "item": always 0.'}
 "hook_text" = big on-screen title, max 7 words, DEVANAGARI. "cta" = max 6 words, Devanagari + English, makes people comment.
 Return JSON ONLY: { "format_id": "${cfmt.id}", "hook_text": "...", "lines": [ { "text": "...", "pose": "shock", "scene": "...", "item": 0, "badge": "", "visual": "2-4 word stock search" } ], "cta": "...", "caption": "1-2 line post caption ending with a question", "hashtags": ["#krishna"] }`;
     const raw = await callGemini({ contents: asContents(prompt), temperature: 0.3 });
     raw.format_id = cfmt.id;
+    raw.deity = deity;
     raw.lines = (raw.lines || []).map((l) => ({ ...l, ...ownLine(l), text: undefined }));
     const s = validateScript(raw);
+    s.deity = deity;
     s.lines.forEach((l) => { if (!l.visual) l.visual = topic || 'temple'; if (/\*/.test(l.speak)) l.cap = l.speak; });
     finishCartoonScript(s, cfmt);
     await ensureVoiceText(s).catch(() => {}); // Roman caption / Devanagari voice text (retried when the video is made)

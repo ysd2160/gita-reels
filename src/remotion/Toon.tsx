@@ -16,13 +16,15 @@ const activeIndex = (scenes: Scene[], t: number) => {
 };
 
 // ------------------------------------------------------------------ mascot
-const Mascot: React.FC<{ scenes: Scene[]; lines: Line[]; urls?: Record<string, string> }> = ({ scenes, lines, urls }) => {
+const Mascot: React.FC<{ scenes: Scene[]; lines: Line[]; urls?: Record<string, string>; mode?: string }> = ({ scenes, lines, urls, mode }) => {
   const frame = useCurrentFrame();
   const { w, h, fps, u } = useU();
   const t = frame / fps;
   if (!scenes.length) return null;
   const idx = activeIndex(scenes, t);
   const sc = scenes[idx];
+  // a full AI cartoon picture already shows the characters: the mascot only helps when a scene has no picture (or with CARTOON_MASCOT=always)
+  if (mode === 'never' || (mode !== 'always' && sc.type !== 'none')) return null;
   const prev = scenes[idx - 1];
   const pose = isPose(sc.pose) ? sc.pose : 'idle';
   const side = sc.side === 'left' ? 'left' : 'right';
@@ -95,7 +97,7 @@ const Badge: React.FC<{ scenes: Scene[] }> = ({ scenes }) => {
 const Title: React.FC<{ text: string; y: number; size: number; palette: Palette }> = ({ text, y, size, palette }) => {
   const frame = useCurrentFrame();
   const { w, h, fps, u } = useU();
-  const end = 3.4 * fps;
+  const end = 2.6 * fps; // fast reel: the title leaves quickly
   if (frame > end || !text) return null;
   const opacity = interpolate(frame, [end - 8, end], [1, 0], { extrapolateLeft: 'clamp' });
   const words = text.split(/\s+/).filter(Boolean);
@@ -158,7 +160,7 @@ const Captions: React.FC<{ lines: Line[]; y: number; size: number; palette: Pale
 const EndCard: React.FC<{ text: string; items: number; durationSec: number; palette: Palette }> = ({ text, items, durationSec, palette }) => {
   const frame = useCurrentFrame();
   const { w, h, fps, u } = useU();
-  const from = Math.max(0, durationSec - 2.8) * fps;
+  const from = Math.max(0, durationSec - 2.4) * fps;
   if (frame < from || !text) return null;
   const f = frame - from;
   const a = interpolate(f, [0, 8], [0, 1], { extrapolateRight: 'clamp' });
@@ -188,7 +190,7 @@ export const ToonOverlay: React.FC<{ props: ReelProps; palette: Palette; L: Layo
       {L.showCta ? <EndCard text={props.cta} items={props.toon?.items || 0} durationSec={props.durationSec} palette={palette} /> : null}
       <Tag scenes={props.scenes} />
       <Badge scenes={props.scenes} />
-      <Mascot scenes={props.scenes} lines={props.lines} urls={props.mascot?.urls} />
+      <Mascot scenes={props.scenes} lines={props.lines} urls={props.mascot?.urls} mode={props.toon?.mascot} />
       {L.showCaptions ? <Captions lines={props.lines} y={L.capY} size={L.capSize} palette={palette} /> : null}
       {L.showHook ? <Title text={props.hook} y={L.hookY} size={L.hookSize} palette={palette} /> : null}
       {(props.sfx || []).map((e, i) => (
