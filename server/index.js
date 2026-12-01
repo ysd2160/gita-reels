@@ -19,6 +19,18 @@ process.on('uncaughtException', (e) => {
   if (!['EOF', 'EPIPE', 'ECONNRESET', 'ERR_STREAM_DESTROYED'].includes(e?.code)) process.exit(1);
 });
 
+// Every user gets their own guard per job type, so a slow Gemini call of one user (or a hung network call) can never stop
+// the planner / uploads of the others. A guard older than 15 minutes is treated as dead and ignored (watchdog).
+const guards = new Map();
+function kick(key, label, u, fn, maxMs = 15 * 60e3) {
+  const old = guards.get(key);
+  if (old && Date.now() - old.t < maxMs) return;
+  if (old) console.warn(`[${label}] ${u.email}: pichla run ${Math.round((Date.now() - old.t) / 60e3)} min se atka tha, naya shuru kar raha hu`);
+  const g = { t: Date.now() };
+  guards.set(key, g);
+  (async () => runAs(u, fn))().catch((e) => console.error(`[${label}] ${u.email}:`, e.message)).finally(() => { if (guards.get(key) === g) guards.delete(key); });
+}
+
 /** run something once for every active user, each inside their own context (own settings, plan, tokens). One user failing never stops the others. */
 async function eachUser(label, fn) {
   const users = await User.find({ disabled: { $ne: true } }).select('name email isAdmin').lean();
@@ -43,12 +55,15 @@ async function main() {
 
   // users with daily automation on get their plan ready at startup (others get it when they open the Plan page)
   eachUser('plan', async () => { if ((await getSettings()).automation) await prepareToday(); }).catch((e) => console.warn('[plan]', e.message));
-  // every minute: daily generation window, plan status, auto-approve, auto-publish - for every user
-  let ticking = false;
+  // every minute: daily generation window, plan status, auto-approve (tick) and auto-publish - for every user, each in its own lane
   cron.schedule('* * * * *', async () => {
-    if (ticking) return; // a slow minute must not overlap the next one
-    ticking = true;
-    try { await eachUser('tick', async () => { await tick(approveReel); await publishDue(); }); } catch (e) { console.error('[tick]', e); } finally { ticking = false; }
+    try {
+      const users = await User.find({ disabled: { $ne: true } }).select('name email isAdmin').lean();
+      for (const u of users) {
+        kick(`tick:${u._id}`, 'tick', u, () => tick(approveReel));
+        kick(`pub:${u._id}`, 'publish', u, () => publishDue(), 5 * 60e3); // publishDue only STARTS uploads (they run in the background)
+      }
+    } catch (e) { console.error('[tick]', e); }
   }, { timezone: 'Asia/Kolkata' });
   cron.schedule('10 0 * * *', () => eachUser('plan', async () => { if ((await getSettings()).automation) await ensurePlan(); }).catch(() => {}), { timezone: 'Asia/Kolkata' });
   // 00:15 IST: today's scripts are written in advance, so the Home page shows topic + script and you can change them before generation

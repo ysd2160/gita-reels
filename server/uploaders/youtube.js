@@ -40,11 +40,15 @@ async function accessToken() {
   const refresh = await getSecret('youtube_refresh');
   if (!refresh) throw new Error('YouTube connect nahi hai (Settings -> Connect YouTube)');
   const r = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(30000),
     body: new URLSearchParams({ client_id: config.youtube.clientId, client_secret: config.youtube.clientSecret, refresh_token: refresh, grant_type: 'refresh_token' }),
   });
-  const j = await r.json();
-  if (!r.ok) throw new Error(`YouTube token refresh failed: ${j.error_description || j.error}`);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error(`YouTube token refresh failed: ${j.error_description || j.error || r.status}`);
+    if (j.error === 'invalid_grant') { e.fatal = true; e.hint = 'YouTube permission khatam/cancel ho gayi. Settings -> YouTube ko dobara connect karo.'; }
+    throw e;
+  }
   return j.access_token;
 }
 
@@ -56,7 +60,7 @@ export async function uploadYoutube({ file, title, description, tags = [], priva
   const status = { privacyStatus: future ? 'private' : privacy, selfDeclaredMadeForKids: false };
   if (future) status.publishAt = publishAt.toISOString();
   const init = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
-    method: 'POST',
+    method: 'POST', signal: AbortSignal.timeout(60000),
     headers: {
       Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=UTF-8',
       'X-Upload-Content-Length': String(buf.length), 'X-Upload-Content-Type': 'video/mp4',
@@ -66,7 +70,7 @@ export async function uploadYoutube({ file, title, description, tags = [], priva
   if (!init.ok) throw new Error(`YouTube init ${init.status}: ${(await init.text()).slice(0, 300)}`);
   const loc = init.headers.get('location');
   if (!loc) throw new Error('YouTube: upload URL missing');
-  const up = await fetch(loc, { method: 'PUT', headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(buf.length) }, body: buf });
+  const up = await fetch(loc, { method: 'PUT', signal: AbortSignal.timeout(20 * 60e3), headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(buf.length) }, body: buf });
   const j = await up.json().catch(() => ({}));
   if (!up.ok || !j.id) throw new Error(`YouTube upload ${up.status}: ${JSON.stringify(j).slice(0, 300)}`);
   return { id: j.id, url: `https://youtu.be/${j.id}`, scheduled: !!future };

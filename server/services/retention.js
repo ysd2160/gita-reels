@@ -14,6 +14,7 @@ const FINISHED = ['published', 'rejected', 'failed'];
 export async function purgeReelFiles(reel) {
   await cleanupAssets(reel);
   await rm(path.join(config.paths.storage, 'videos', `${reel._id}.mp4`));
+  await rm(path.join(config.paths.storage, 'videos', `${reel._id}.ig.mp4`)); // Instagram-safe copy, if one was left behind
   await Reel.updateOne({ _id: reel._id }, { videoFile: null, project: null, purgedAt: new Date() });
 }
 
@@ -54,7 +55,7 @@ export async function purgeOrphans() {
     try { names = await fs.readdir(base); } catch { continue; }
     const old = [];
     for (const n of names) {
-      const id = n.replace(/\.mp4$/, '');
+      const id = n.replace(/(\.ig)?\.mp4$/, '');
       if (!mongoose.isValidObjectId(id)) continue;
       try { if ((await fs.stat(path.join(base, n))).mtime < stale) old.push([n, id]); } catch { /* gone */ }
     }

@@ -24,9 +24,9 @@ import { getSettings, saveSettings } from './services/settings.js';
 import { clearedDays, deleteDayPlan, deleteItem, ensurePlan, importOwnScripts, importWeekPlan, isScriptBusy, newTopicFor, planWeekWithAI, prewriteScripts, resetCleared, restoreDayPlan, retimeUpcoming, runDay, runPlanItem, todayIST } from './services/planner.js';
 import { fixTime, normalizeSlots } from './services/retime.js';
 import { approveReel } from './services/reelActions.js';
-import { integrationStatus, platformStatus, publishReel } from './services/publisher.js';
+import { integrationStatus, platformStatus, startPublish } from './services/publisher.js';
 import { youtubeAuthUrl, youtubeConfigured, youtubeDisconnect, youtubeExchange } from './uploaders/youtube.js';
-import { instagramConnect, instagramDisconnect } from './uploaders/instagram.js';
+import { instagramCheck, instagramConnect, instagramDisconnect, verifySignedVideo } from './uploaders/instagram.js';
 import { flowPrompts } from './services/flowprompts.js';
 
 const rel = (project) => JSON.parse(JSON.stringify(project).split(config.baseUrl).join('')); // browser uses same-origin URLs
@@ -60,6 +60,13 @@ export function createApp() {
   app.get(['/terms', '/terms-of-service'], sitePage('terms.html'));
   app.get('/robots.txt', (_req, res) => res.type('text').send('User-agent: *\nAllow: /\nAllow: /privacy\nAllow: /terms\nDisallow: /api/\n'));
   app.get('/healthz', (_req, res) => res.send('ok'));
+  // Instagram "url" upload: Meta downloads the video from here. No login, but only with a signed link that expires after 2 hours.
+  app.get('/pub/:id/:kind/:exp/:sig/video.mp4', (req, res) => {
+    const { id, kind, exp, sig } = req.params;
+    if (!verifySignedVideo(id, kind, exp, sig)) return res.status(403).send('link expired');
+    const file = path.join(config.paths.storage, 'videos', kind === 's' ? `${id}.ig.mp4` : `${id}.mp4`);
+    res.sendFile(file, { headers: { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' } }, (e) => { if (e && !res.headersSent) res.status(404).send('not found'); });
+  });
 
   // ---- accounts: sign up / log in / log out (public, tiny JSON body only)
   const pub = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => { if (!e.status) console.error(e); res.status(e.status || 500).json({ error: e.message }); });
@@ -164,6 +171,7 @@ export function createApp() {
   app.post('/api/integrations/instagram', wrap(async (req, res) => {
     try { res.json({ ok: true, ...(await instagramConnect(req.body || {})) }); } catch (e) { res.status(400).json({ error: e.message }); }
   }));
+  app.get('/api/integrations/instagram/check', wrap(async (_req, res) => res.json(await instagramCheck())));
   app.delete('/api/integrations/instagram', wrap(async (_req, res) => { await instagramDisconnect(); res.json({ ok: true }); }));
 
   // ---- admin: all accounts (who signed up, who connected what, switch an account off, reset a forgotten password)
@@ -234,7 +242,10 @@ export function createApp() {
     const count = (s) => all.filter((p) => p.state === s).length;
     res.json({ summary: { done: count('done'), pending: count('pending') + count('uploading'), waiting: count('waiting'), error: count('error'), off: count('off') }, items });
   }));
-  app.post('/api/reels/:id/publish', wrap(async (req, res) => res.json(await publishReel(req.params.id, { now: true }))));
+  app.post('/api/reels/:id/publish', wrap(async (req, res) => {
+    if (!okId(req.params.id)) return res.status(400).json({ error: 'id galat hai' });
+    try { res.json(await startPublish(req.params.id, { now: true })); } catch (e) { res.json({ error: e.message }); }
+  }));
   app.post('/api/reels/:id/regenerate', wrap(async (req, res) => {
     const reel = await Reel.findById(req.params.id);
     if (!reel) return res.status(404).json({ error: 'not found' });
@@ -339,9 +350,10 @@ export function createApp() {
     await ensurePlan();
     const items = await Plan.find({ date: { $gte: todayIST() } }).sort({ date: 1, slot: 1 });
     const reels = await Reel.find({ _id: { $in: items.map((i) => i.reelId).filter(Boolean) } })
-      .select('status format progress pausedStage videoFile publish scheduledFor purgedAt error');
+      .select('status format progress pausedStage videoFile publish scheduledFor purgedAt error script');
+    const editable = new Set((await Reel.find({ _id: { $in: reels.map((r) => r._id) }, project: { $ne: null } }).select('_id').lean()).map((r) => String(r._id)));
     const [st, integ] = await Promise.all([getSettings(), integrationStatus()]);
-    const byId = Object.fromEntries(reels.map((r) => [String(r._id), { ...r.toObject(), platforms: platformStatus(r, st, integ) }]));
+    const byId = Object.fromEntries(reels.map((r) => { const o = r.toObject(); const hasScript = !!o.script; delete o.script; return [String(r._id), { ...o, hasScript, editable: editable.has(String(r._id)), platforms: platformStatus(r, st, integ) }]; }));
     res.json({ today: todayIST(), cleared: await clearedDays(), queue: queueState(), items: items.map((i) => ({ ...i.toObject(), scriptBusy: isScriptBusy(i._id), reel: byId[String(i.reelId)] || null })) });
   }));
   app.put('/api/plan/:id', wrap(async (req, res) => {

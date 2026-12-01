@@ -63,6 +63,19 @@ Goal: reels like the reference "Jagannath Puri ke 7 rahasya" (cartoon mascot, nu
 ## Work log (every Claude that works on this project: add a line here)
 - 2026-11-27 - Claude: multi-user (accounts, per-user data/plan/settings, per-user YouTube+Instagram, queue fairness, admin panel). Files: see `MULTIUSER.md`. Not run against a real DB yet.
 - 2026-11-28 - Claude: cartoon reels (rahasya / leela formats, mascot, toon layout, Devanagari captions, SFX, voice lab). Files: see GUIDE_CARTOON_REELS.md.
+- 2026-12-01 - Claude: upload fixes (Instagram fallback chain, non-blocking publisher + cron, Edit button on Today). Files: instagram.js, publisher.js, index.js, app.js, youtube.js, retention.js, public/index.html. Phase 2 (Telegram) noted above.
+
+## What changed in the upload-fix session (2026-12-01)
+Problems reported: Instagram upload `400 ProcessingFailedError` (rupload step) on one account, a user's videos not uploading on their own at the scheduled time, Edit button on the Today page always says "script nahi hai".
+1. **Root causes found:** (a) `index.js` ran ONE global tick, users one after another, and `publishDue` awaited the whole upload (IG polling up to 5 min x2, no fetch timeouts) -> one slow/hung upload froze planning + uploads of every other user. (b) `/api/plan` did not send `editable`/`script` for a reel, so the Today "Edit video" button always went to `editRebuild`, which looked in the (empty) Videos-tab array -> "script nahi hai". (c) publish had no per-reel lock: clicking "Dobara upload karo" twice ran two uploads and burned tries; `publish.busy` could get stuck; thrown errors had no delay between retries; tries stopped silently after 5.
+2. **Instagram (`uploaders/instagram.js`, rewritten):** every call has a timeout; methods tried in order `resumable` -> `resumable-safe` (ffmpeg copy) -> `url-safe` (Meta downloads the safe copy from `PUBLIC_URL/pub/<id>/s/<exp>/<sig>/video.mp4`, signed, 2 h, route in app.js BEFORE the login gate); last working method is remembered (`secret:instagram_method`). On a rupload failure the container status is read (Meta puts the real 2207xxx reason there). Fatal errors (token 190, permission 10/200, blocked 368) stop immediately with a plain hint. When all fail, the error includes `content_publishing_limit` health. `GET /api/integrations/instagram/check`. Env: `IG_UPLOAD_MODE=auto|resumable|url`.
+3. **Publisher (`services/publisher.js`):** per-reel lock + `busyAt` (stale after 25 min), YouTube and Instagram upload in parallel, uploads run in the BACKGROUND (`startPublish` for the buttons, `publishDue` only starts them, max 2 at once), back-off 10/20/40/90/180/360 min up to 6 tries, fatal errors are not auto-retried (YouTube `invalid_grant` is fatal too), platform status shows "uploading" while busy.
+4. **Cron (`index.js`):** per-user, per-job guards (`kick`) with a 15 min watchdog; tick and publish are separate lanes.
+5. Safe copy `<id>.ig.mp4` is deleted after the upload; retention also removes leftovers. YouTube fetches got timeouts.
+6. Not run against real Meta/Mongo (mock-tested the fallback chain only).
+
+## PHASE 2 (user asked to do LATER, not yet started)
+Telegram notifications: a bot message to the owner (per user: own chat id in Settings) when a video is uploaded (YouTube/Instagram link) and when an upload/generation fails (with the plain reason). Hook points: end of `publishReel` (per platform result) and the `failed` branch in `planner.tick`. Also a daily summary after the last slot.
 
 ## Ideas not done yet
 Multi-user next: "Login with Instagram" OAuth (needs Meta App Review), per-user API keys / daily quota per user, email password reset, second render worker, delete-my-account button, usage/cost per user.
