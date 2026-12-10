@@ -1,4 +1,5 @@
 import { callGemini, asContents } from './gemini.js';
+import { templateById } from './templates.js';
 
 /**
  * Prompts for Google Flow (8-second AI video clips), one per scene of the edited project.
@@ -14,16 +15,25 @@ const sayAt = (lines, a, b) => (lines || [])
   .map((l) => (l.words || []).map((w) => w.text).join(' '))
   .join(' / ');
 
+const tplOf = (project) => templateById(project?.style?.template);
+
+/** the scene's own picture prompt (+ the fixed look of its characters) turned into a video prompt */
 export function fallbackFlowPrompt(scene, project) {
-  const base = String(scene.prompt || 'misty mountains at dawn, a lone silhouette, warm cinematic light').replace(/[.\s]+$/, '');
-  return `${base}. Cinematic ${CAMERA[scene.motion] || 'slow push-in'}, natural subtle motion, 8 seconds, ${ratioOf(project)}, no text, no captions, no logos, no close-up faces.`;
+  const tpl = tplOf(project);
+  const base = String(scene.prompt || 'a lone figure in a vast landscape, warm light').replace(/[.\s]+$/, '');
+  const look = scene.look ? ` Characters (keep identical): ${scene.look}.` : '';
+  const move = scene.motionText || `natural subtle motion, ${CAMERA[scene.motion] || 'slow push-in'}`;
+  return `${base}.${look} ${move}. ${tpl.flow}. 8 seconds, ${ratioOf(project)}, no text, no captions, no logos.`.slice(0, 900);
 }
 
 export async function flowPrompts(project, { topic = '' } = {}) {
   const scenes = project.scenes || [];
   const ratio = ratioOf(project);
+  const tpl = tplOf(project);
   const fallback = scenes.map((s) => fallbackFlowPrompt(s, project));
   if (!scenes.length) return fallback;
+  // the director already wrote picture + motion for every scene (same characters as the images): no extra call needed
+  if (scenes.every((s) => s.prompt && s.motionText)) return fallback;
   try {
     const list = scenes.map((s, i) => {
       const say = sayAt(project.lines, s.start, s.end) || '(no narration)';
@@ -35,8 +45,8 @@ ${list}
 
 For EACH scene write ONE English Flow prompt (35-60 words) for an 8-second ${ratio} clip that shows exactly what the narration says in that moment:
 - Start with the subject and its action, then setting, then lighting and mood, then ONE camera move (use the camera hint if it fits).
-- Smooth, slow, realistic motion that can be cut anywhere in the 8 seconds. Cinematic, shallow depth of field, natural film look.
-- People only as silhouettes, from behind, small in a big landscape, or hands / objects. No close-up faces. No text, letters, logos or captions in the picture.
+- Smooth, slow motion that can be cut anywhere in the 8 seconds. Visual style: ${tpl.flow}.
+- Show the characters and the action of the narration (faces and expressions are fine). Keep every character looking the same in all scenes. No text, letters, logos or captions in the picture.
 - Keep ONE consistent look for the whole video (same time of day and colour mood) but give every scene a different subject and camera angle from its neighbours.
 - End every prompt with: "${ratio}, 8 seconds, no text."
 Return JSON ONLY: { "scenes": [ { "i": 0, "prompt": "..." } ] } with exactly ${scenes.length} items.`;

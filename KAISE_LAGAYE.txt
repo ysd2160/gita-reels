@@ -1,0 +1,5 @@
+Is zip ki files apne gita-reels project ke andar usi path par replace karo (templates.js NAYI file hai). Phir:
+1) .env me:  IMAGE_PROVIDERS=gemini,cloudflare,together,pollinations   (GEMINI key honi chahiye - best quality)
+2) server restart, Settings -> "Video template" select karo (Cinematic / Anime / Cartoon) -> Save
+3) purani video ko "New look" se dobara banao (naya template sirf naye videos par lagta hai)
+4) log me ye lines dekho:  template: ...   director: N/N scene prompts, characters: ...   visuals: N/N scenes

@@ -2,21 +2,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
 import { keyCount, withKeys } from './keypool.js';
-import { TOON_PREFIX, TOON_SUFFIX } from './cartoon.js';
+import { TEMPLATES } from './templates.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// One art style per reel keeps the video coherent; different reels get different looks.
-export const ART_STYLES = [
-  { id: 'epic-painting', template: 'gold-cosmic', prefix: 'epic cinematic digital painting, dramatic volumetric god rays, deep indigo and glowing gold palette, highly detailed, atmospheric depth' },
-  { id: 'temple-mural', template: 'saffron-dawn', prefix: 'ancient Indian temple mural art, Pahari miniature painting inspired, rich saffron red and gold, intricate fine detail, warm lamp glow' },
-  { id: 'moody-noir', template: 'midnight-lotus', prefix: 'moody cinematic photograph, dark teal shadows with warm candle light, shallow depth of field, subtle film grain, 35mm' },
-  { id: 'ethereal-ink', template: 'midnight-lotus', prefix: 'ethereal ink and watercolor illustration, soft misty gradients, muted blue and gold, dreamlike, delicate brush texture' },
-];
-// cartoon = flat cartoon BACKGROUNDS for the cartoon reels (the mascot is drawn by Remotion on top); never picked for the normal story reels
-ART_STYLES.push({ id: 'toon-flat', template: 'toon-sunrise', cartoon: true, prefix: TOON_PREFIX });
-const SUFFIX = 'vertical composition, subject centered, no text, no letters, no watermark';
-export const buildPrompt = (style, scene) => (style.cartoon ? `${style.prefix}. ${scene}. ${TOON_SUFFIX}` : `${style.prefix}. ${scene}. ${SUFFIX}`).slice(0, 1800);
+// THE 3 LOOKS = the 3 video templates (templates.ts is in services/templates.js). One look per video, chosen in Settings.
+export const ART_STYLES = Object.values(TEMPLATES).map((t) => ({ id: t.artId, template: t.palettes[0], cartoon: t.id === 'cartoon', prefix: t.prefix, suffix: t.suffix, templateId: t.id }));
+export const buildPrompt = (style, scene) => `${style.prefix}. ${scene}. ${style.suffix}`.slice(0, 2200);
 
 // ---------------------------------------------------------------- providers -> Buffer (or null)
 async function cloudflare(prompt, key) {
@@ -35,14 +27,19 @@ async function cloudflare(prompt, key) {
   return { buf: Buffer.from(b64, 'base64'), ext: 'jpg' };
 }
 
-async function geminiImage(prompt, key) {
+async function geminiImage(prompt, key, ref) {
+  // ref = { buf, mime }: the first picture of the video. Gemini sees it, so the same faces / costumes / art style come back in every scene.
+  const parts = [];
+  if (ref?.buf) parts.push({ inlineData: { mimeType: ref.mime || 'image/jpeg', data: ref.buf.toString('base64') } });
+  parts.push({ text: ref?.buf ? `The first image is ONLY a reference for the characters' faces, costumes, ornaments and the art style: keep them identical. Paint a NEW picture with a different composition and camera angle, exactly as described: ${prompt}` : prompt });
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${config.images.geminiModel}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
+      contents: [{ parts }],
       generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '9:16' } },
     }),
+    signal: AbortSignal.timeout(120000),
   });
   if (!r.ok) throw Object.assign(new Error(`Gemini image ${r.status}: ${(await r.text()).slice(0, 160)}`), { status: r.status });
   const part = ((await r.json()).candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data);
@@ -95,10 +92,14 @@ const ENABLED = {
 };
 const IMPL = { cloudflare, gemini: geminiImage, pollinations, huggingface, together };
 // order = IMAGE_PROVIDERS from .env. A backup that has a key but is missing from that list is added automatically (before pollinations, which stays the last resort)
-export function imageProvidersAvailable() {
+// cinematic + anime need a strong model (FLUX-schnell on Cloudflare makes flat, generic pictures): Gemini goes FIRST when it has a key.
+// Switch off with IMAGE_QUALITY_FIRST=off in .env
+export function imageProvidersAvailable(templateId = '') {
   const list = [...config.images.providers];
   for (const p of ['together']) if (!list.includes(p) && ENABLED[p]()) { const at = list.indexOf('pollinations'); list.splice(at < 0 ? list.length : at, 0, p); }
-  return list.filter((p) => IMPL[p] && ENABLED[p]());
+  const out = list.filter((p) => IMPL[p] && ENABLED[p]());
+  if (templateId !== 'cartoon' && !/^off$/i.test(process.env.IMAGE_QUALITY_FIRST || '') && out.includes('gemini')) return ['gemini', ...out.filter((p) => p !== 'gemini')];
+  return out;
 }
 
 const warned = new Map();
@@ -107,11 +108,11 @@ const warnOnce = (p, msg) => { if (Date.now() - (warned.get(p) || 0) > 60000) { 
 /** Generate one image into `${outBase}.<ext>`; returns { file, ext, provider } or null.
  *  Every provider may have several keys: a limited key is skipped, the next one is used; when all keys of a provider are
  *  resting the next provider is tried immediately (no waiting, no repeated failing calls). */
-export async function generateImage(prompt, outBase) {
-  for (const p of imageProvidersAvailable()) {
+export async function generateImage(prompt, outBase, { template = '', ref = null } = {}) {
+  for (const p of imageProvidersAvailable(template)) {
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        const { buf, ext } = await withKeys(p, `image:${p}`, (key) => IMPL[p](prompt, key));
+        const { buf, ext } = await withKeys(p, `image:${p}`, (key) => IMPL[p](prompt, key, ref));
         if (buf.length < 5000) throw new Error('image too small');
         const file = `${outBase}.${ext}`;
         await fs.mkdir(path.dirname(file), { recursive: true });

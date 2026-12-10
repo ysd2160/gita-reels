@@ -1,58 +1,100 @@
 import { callGemini, asContents } from './gemini.js';
+import { templateById } from './templates.js';
 
 /**
- * One extra Gemini call per video: reads the finished script + the real scene timing and writes ONE image prompt per scene
- * that shows exactly what is being said in that moment (instead of a generic prompt written before the timing existed).
- * Returns the same scenes with `prompt` set. Never throws: on any problem the scenes keep the per-line "image" prompt.
+ * THE VISUAL DIRECTOR. One Gemini call (per 22 scenes) per video that reads the WHOLE story + the real scene timing and writes
+ *   - a story bible: world / colour mood + every character with ONE fixed look (same face, costume, age in every picture)
+ *   - for every scene: which characters are in it, the shot, and an image prompt that shows EXACTLY what the narrator says at that moment
+ * Result on every scene: prompt, chars, look (the bible looks of those characters), world, shot, motionText (for the Flow video prompt).
+ * Never throws: on any problem the scenes keep the per-line "image" prompt written with the script.
  */
-export async function storyboard(scenes, script, { log = () => {} } = {}) {
+const CHUNK = 22;
+const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+const lineText = (l) => String(l?.show || l?.speak || l?.text || '').replace(/\*/g, '').trim();
+
+function sceneText(script, s) {
+  const a = s.line, b = Math.max(a, s.last ?? s.line);
+  return script.lines.slice(a, b + 1).map(lineText).join(' / ');
+}
+
+function directorPrompt({ tpl, script, scenes, from, to, bible }) {
+  const story = script.lines.map((l, i) => `${i + 1}. ${lineText(l)}`).join('\n');
+  const list = scenes.slice(from, to).map((s, k) => `${from + k}. [${(s.end - s.start).toFixed(1)}s]${s.part ? ' (continues the same sentence as the previous picture: show the NEXT moment of it)' : ''} narrator says: "${sceneText(script, s)}"`).join('\n');
+  const have = bible ? `STORY BIBLE (already fixed, reuse it exactly, add a new character only if a new person appears):\n${JSON.stringify(bible)}\n` : '';
+  return `You are the VISUAL DIRECTOR of a Hindi short video ("${clip(script.hookText || script.title, 80)}"). The narrator's words become pictures. Your pictures must make a viewer understand the story even with the sound off.
+
+FULL STORY (Hinglish, in order, so you know who is who and what happens):
+${story}
+
+${tpl.director}
+
+${have}SCENES to direct (each one picture, shown while the narrator says those words):
+${list}
+
+RULES
+1. Every picture shows what the narrator says at THAT moment: the real person / place / action / object in the words. If the words are a thought or a lesson, show the story character living it (their face, their hands, the place), or one strong symbol that belongs to this story. NEVER a generic temple / lotus / mountain / sunset picture that could be pasted on any video.
+2. Name characters by their real name (Karna, Arjun, Krishna, Draupadi, Ravi, his mother ...). Modern stories: an ordinary Indian person of the right age. Each character gets ONE fixed "look" (age, face, hair, skin tone, costume, ornaments, one signature detail) that you repeat as the same name in every scene they appear in. Use correct traditional iconography for gods and epic heroes.
+3. Each "prompt" = 30-50 words in English: WHO (by name) + what they are DOING + their emotion + WHERE + key objects + light + the camera shot. One moment per picture. No text, letters, logos or captions in the picture.
+4. Keep ONE world / colour mood for the whole video, but give every picture a clearly different shot, angle and composition from its neighbours (wide, medium, close-up, low angle, over-the-shoulder, detail).
+5. "motion" = 8-14 words: what MOVES in this picture as a short video (character action + camera move). 
+6. "chars" = the names of the characters visible in the picture (empty list if none).
+${bible ? '' : 'Also return the "bible".'}
+Return JSON ONLY: { ${bible ? '' : '"bible": { "world": "colour mood, time of day, place style (max 30 words)", "characters": [ { "name": "Karna", "look": "age, face, hair, skin tone, costume, ornaments, signature detail (max 40 words)" } ] }, '}"scenes": [ { "i": ${from}, "chars": ["Karna"], "shot": "low-angle wide", "prompt": "...", "motion": "..." } ] } with exactly ${to - from} scene items (i = ${from} to ${to - 1}).`;
+}
+
+function applyReply(scenes, arr, bible) {
+  const looks = new Map((bible?.characters || []).map((c) => [String(c.name || '').toLowerCase(), clip(c.look, 260)]));
+  let n = 0;
+  for (const it of arr) {
+    const sc = scenes[it?.i];
+    const p = clip(it?.prompt, 520);
+    if (!sc || p.length < 20 || sc.prompt) continue;
+    sc.prompt = p;
+    sc.chars = (Array.isArray(it.chars) ? it.chars : []).map((c) => clip(c, 40)).filter(Boolean).slice(0, 3);
+    sc.look = sc.chars.map((c) => (looks.get(c.toLowerCase()) ? `${c}: ${looks.get(c.toLowerCase())}` : '')).filter(Boolean).join('. ');
+    sc.world = clip(bible?.world, 200);
+    sc.shot = clip(it.shot, 40);
+    sc.motionText = clip(it.motion, 140);
+    n++;
+  }
+  return n;
+}
+
+export async function storyboard(scenes, script, { log = () => {}, template = 'cinematic' } = {}) {
+  const tpl = templateById(template);
   try {
-    const toon = !!script.cartoon;
-    if (toon) { // cartoon reels: the writer already wrote an EMPTY background place for every line, so no extra Gemini call is needed
+    if (tpl.id === 'cartoon') { // cartoon scripts: the writer already wrote an EMPTY background place for every line (no extra call needed)
       for (const sc of scenes) {
         if (sc.prompt) continue;
         const p = String(script.lines[sc.line]?.scene || '').trim();
         if (p.length > 12) sc.prompt = p.slice(0, 400);
       }
     }
-    const todo = scenes.filter((s) => !s.prompt);
-    if (!todo.length) return scenes;
-    const text = (s) => {
-      const a = s.line, b = Math.max(a, s.last ?? s.line);
-      return script.lines.slice(a, b + 1).map((l) => String(l.show || '').replace(/\*/g, '')).join(' / ');
-    };
-    const list = scenes.map((s, i) => `${i}. [${(s.end - s.start).toFixed(1)}s]${s.part ? ' (continues the same sentence as the previous picture - show the NEXT moment)' : ''} "${text(s)}"`).join('\n');
-    const prompt = toon
-      ? `You are the picture artist of a bright Hindi cartoon explainer, in the style of a children's animated mythology series. ${script.deity === 'shiva' ? 'The main character is Mahadev (Lord Shiva): NEVER draw Krishna.' : script.deity === 'krishna' ? 'The main character is Krishna.' : 'Draw only the characters of this story.'} The narration is below (Hinglish), split into ${scenes.length} scenes in order.
-Title / hook: ${script.hookText || script.title || ''}
-Scenes:
-${list}
-
-For EACH scene write ONE English image prompt (20-35 words) of a full cartoon picture that shows exactly what is said: WHO is in it (always use exact names: Krishna, Yashoda maiya, gopis, Mahadev, Parvati, Ganesha, Arjuna ...), what they are DOING with a clear emotion, WHERE, the key objects, light and colour mood. Cute expressive characters, one moment per picture, no text or letters. Every scene a DIFFERENT moment / angle / colour from its neighbours.
-Return JSON ONLY: { "scenes": [ { "i": 0, "prompt": "..." } ] } with exactly ${scenes.length} items.`
-      : `You are the storyboard artist of a Hindi motivational / Bhagavad-Gita short video. The narration is below (Hinglish), split into ${scenes.length} scenes in order.
-Title / hook: ${script.hookText || script.title || ''}
-Scenes:
-${list}
-
-For EACH scene write ONE English image-generation prompt (20-35 words) that shows exactly what is said in that scene:
-- Show the literal subject or a strong visual metaphor of THOSE words (a person lying awake at night with a phone glow for "raat ko overthink"; a clock melting for "time"; a single diya in a storm for "himmat"). Never a generic temple / lotus / Krishna picture unless the scene is really about that.
-- One clear subject, concrete setting, lighting and mood that match the emotion of the line. Cinematic, vertical-friendly composition.
-- People only as silhouettes, from behind, small in a big landscape, or hands / objects. NO close-up faces. No text, letters, logos or captions in the image.
-- Keep ONE consistent look for the whole video (same time of day / colour mood), but every scene must have a clearly DIFFERENT subject and camera angle (wide, low angle, over-the-shoulder, top view, macro detail) from its neighbours.
-Return JSON ONLY: { "scenes": [ { "i": 0, "prompt": "..." } ] } with exactly ${scenes.length} items.`;
-    const out = await callGemini({ contents: asContents(prompt), temperature: 0.7 });
-    const arr = Array.isArray(out) ? out : out?.scenes;
-    if (!Array.isArray(arr)) throw new Error('storyboard: bad reply');
-    let n = 0;
-    for (const it of arr) {
-      const sc = scenes[it?.i];
-      const p = String(it?.prompt || '').trim();
-      if (sc && p.length > 15 && !sc.prompt) { sc.prompt = p.slice(0, 400); n++; }
+    if (!scenes.some((s) => !s.prompt)) return scenes;
+    let bible = null;
+    let total = 0;
+    for (let from = 0; from < scenes.length; from += CHUNK) {
+      const to = Math.min(scenes.length, from + CHUNK);
+      if (!scenes.slice(from, to).some((s) => !s.prompt)) continue;
+      let done = false;
+      for (let attempt = 1; attempt <= 2 && !done; attempt++) {
+        try {
+          const out = await callGemini({ contents: asContents(directorPrompt({ tpl, script, scenes, from, to, bible })), temperature: 0.8 });
+          const arr = Array.isArray(out) ? out : out?.scenes;
+          if (!Array.isArray(arr)) throw new Error('bad reply');
+          if (!bible) bible = out?.bible && typeof out.bible === 'object' ? out.bible : { world: '', characters: [] };
+          const n = applyReply(scenes, arr, bible);
+          total += n;
+          done = n > 0;
+        } catch (e) { log(`director try ${attempt} failed (${String(e.message || e).slice(0, 90)})`); }
+      }
     }
-    log(`storyboard: ${n}/${scenes.length} scene prompts`);
+    const names = (bible?.characters || []).map((c) => c.name).join(', ');
+    log(`director: ${total}/${scenes.length} scene prompts${names ? `, characters: ${names}` : ''}`);
   } catch (e) {
-    log(`storyboard skipped (${String(e.message || e).slice(0, 100)}) - per-line image prompts used`);
+    log(`director skipped (${String(e.message || e).slice(0, 100)}) - per-line image prompts used`);
   }
+  // anything the director missed: the image prompt written with the script for that line
+  for (const sc of scenes) if (!sc.prompt) { const l = script.lines[sc.line] || {}; const p = String(l.image || l.scene || '').trim(); if (p) sc.prompt = p.slice(0, 400); }
   return scenes;
 }
