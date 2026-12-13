@@ -31,3 +31,17 @@ Bani hui video ke scenes baad mein badalne ho: Videos page -> **Edit** (explaine
   (`tpl.id === 'explainer'`), routes `/api/explainer/plan`, `/api/explainer/create`, page `/studio`.
 - Naya character / prop: `characters.tsx` SPECS / `scenery.tsx` Prop mein jodo + `catalog.json` mein id. Director apne aap use karega.
 - Art check bina DB ke: `npm run test:explainer -- storage/test-explainer --video`
+
+## 30 din ka viral pack (60 reels) - ek mahine tak kuch karna nahi
+`docs/MONTH_PACK_30_DIN.txt` mein 60 ready scripts hain (roz 2): Diwali ka rahasya, Neelkanth, Ganesh ji ka sir, Hanuman ji ka sindoor,
+Urmila, Ram Setu, Karna, Barbarik, Jagannath, Narasimha, Kedarnath, Somnath, Govardhan, Kalki ... har ek ~40-55 sec, hook sawaal se shuru,
+aakhir mein comment wala sawaal.
+
+1. **Settings**: Video template = **Explainer**, **Roz khud videos banao** = on, **Auto-approve** = on, **Time par khud post karo** = on,
+   **Shorts per day = 2**, publish times jaise `09:30, 19:30`. Long video nahi chahiye to **Long videos per day = 0**.
+   YouTube + Instagram dono connected hon (Settings -> Mere YouTube + Instagram account).
+2. **Plan** page -> "30 din ka viral pack" -> Din 1 ki date chuno -> **30 din ka pack plan mein daalo**.
+3. Bas. Roz Generation time par 2 videos banengi aur dono accounts par time par post hongi. Uploads page par status dikhta hai.
+
+Explainer template mein aapki script ke shabd **bilkul waise hi** bole jaate hain (koi AI rewrite nahi), AI sirf scenes chunta hai.
+Gemini kuch der band ho tab bhi script wahi rahti hai.

@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, config } from '../config.js';
-import { asContents, callGemini } from './gemini.js';
+import { asContents, callGemini, validateScript } from './gemini.js';
 
 export const CATALOG = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/remotion/explainer/catalog.json'), 'utf8'));
 const has = (group, id) => Object.prototype.hasOwnProperty.call(CATALOG[group], id);
@@ -222,4 +222,21 @@ export function estimateTiming(lines) {
     t += d;
     return r;
   });
+}
+
+/** the creator's own script -> a ready script WITHOUT any AI call: every line stays word for word (one line per row; long rows are split) */
+export function ownScriptLocal(text, topic = '') {
+  const rows = String(text || '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const lines = rows.length >= 5 ? rows.flatMap((r) => (r.split(/\s+/).length > 18 ? splitScript(r) : [r])) : splitScript(text);
+  const title = String(topic || '').trim() || keywordOf(lines[0] || '');
+  const s = validateScript({
+    format_id: 'modern_story',
+    hook_text: title,
+    lines: lines.map((t) => (DEVANAGARI.test(t) ? { speak: t, show: t } : { show: t })), // Devanagari: voice + subtitle are the same words (no AI transliteration needed)
+    cta: 'Follow karo aur share karo',
+    caption: `${title}\n\n${lines[lines.length - 1] || ''}`.slice(0, 2000),
+    hashtags: ['#sanatandharma', '#hindu', '#mythology', '#bhakti', '#hindustories', '#shorts'],
+  });
+  s.own = true;
+  return s;
 }

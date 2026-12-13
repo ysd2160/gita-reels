@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
-import { config } from './config.js';
+import { ROOT as ROOT_DIR, config } from './config.js';
 import { Plan, Reel, Setting, Topic, User } from './models.js';
 import { runAs } from './context.js';
 import { hmac, safeEqual } from './crypto.js';
@@ -239,7 +239,7 @@ export function createApp() {
     const script = validateScript({
       format_id: 'modern_story',
       hook_text: title,
-      lines: lines.map((t) => (/[\u0900-\u097F]/.test(t) ? { speak: t } : { show: t })),
+      lines: lines.map((t) => (/[\u0900-\u097F]/.test(t) ? { speak: t, show: t } : { show: t })),
       cta: String(req.body?.cta || '').slice(0, 80) || 'Follow karo aur share karo',
       caption: String(req.body?.caption || '').slice(0, 2000) || title,
       hashtags: tags.filter(Boolean).length ? tags : ['#sanatandharma', '#hindu', '#mythology', '#bhakti', '#shorts'],
@@ -475,6 +475,8 @@ export function createApp() {
   // AI plans the whole week (mixed formats) and writes all the scripts in the background. Optional brief = "is hafte karma aur anger par".
   app.post('/api/plan/week/ai', wrap(async (req, res) => res.json(await planWeekWithAI({ brief: String(req.body?.brief || '').slice(0, 1500) }))));
   // The creator's own scripts, plain text, 1 day up to a month: { text, startDate? }  (nothing is rewritten by AI; see parseOwnScripts for the format)
+  // the ready-made 30-day pack (60 viral mythology explainer scripts, docs/MONTH_PACK_30_DIN.txt)
+  app.get('/api/plan/month-pack', wrap(async (_req, res) => res.type('text').send(await fs.readFile(path.join(ROOT_DIR, 'docs/MONTH_PACK_30_DIN.txt'), 'utf8'))));
   app.post('/api/plan/scripts/import', wrap(async (req, res) => {
     const text = String(req.body?.text || '');
     if (!text.trim()) return res.status(400).json({ error: 'Scripts ka text paste karo' });

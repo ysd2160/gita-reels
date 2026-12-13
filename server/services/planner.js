@@ -3,6 +3,7 @@ import { Plan, Reel, Setting, Topic, SEED_LONG, SEED_TOPICS } from '../models.js
 import { extractWeekPlan, generateLongScript, generatePlanTopics, generateWeekTopics, scriptFromText } from './gemini.js';
 import { FORMATS, formatById, pickFormat, pickPillar } from '../formats.js';
 import { recentContext, structureOwnScript, writeShortScript } from './scriptContext.js';
+import { ownScriptLocal } from './explainer.js';
 import { getSettings } from './settings.js';
 import { computeRetimes } from './retime.js';
 import { enqueue } from './queue.js';
@@ -150,6 +151,9 @@ export async function runPlanItem(item) {
     return null;
   }
   if ((await Plan.countDocuments({ date: item.date, status: { $in: ['generating', 'done'] } })) >= DAY_CAP) return null; // max videos per day reached
+  if (!item.script && item.sourceText && item.kind !== 'long') { // own script whose AI structuring failed / never ran: use the creator's words as they are, never an AI-written script
+    try { item.script = ownScriptLocal(item.sourceText, item.topic); await Plan.updateOne({ _id: item._id }, { script: item.script }); } catch (e) { console.warn(`[plan] own script "${item.topic}": ${e.message}`); }
+  }
   const when = toDate(item.date, item.publishTime || '12:00');
   // posted at the planned time; if that time has already passed it goes out as soon as the video is ready
   const reel = await Reel.create({ topic: item.topic, format: item.kind, planId: item._id, formatId: item.formatId, targetSec: item.targetSec, notes: item.notes, pillar: item.pillar || item.script?.pillar || '', hookStyle: item.script?.hookStyle || '', ...(item.script ? { script: item.script } : {}), scheduledFor: when.getTime() > Date.now() ? when : new Date() });
