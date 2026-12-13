@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Automated faceless Bhagavad Gita reels: Gemini script -> edge-tts voice -> Remotion render -> dashboard",
+  "description": "Viral mythology explainer reels (vector devta cartoon) + story reels: script -> voice -> Remotion render -> dashboard -> YouTube/Instagram",
   "scripts": {
     "start": "node server/index.js",
     "make": "node server/cli.js",
@@ -12,7 +12,8 @@
     "build:editor": "node scripts/build-editor.mjs",
     "prestart": "npm run build:editor",
     "voice-lab": "node scripts/voice-lab.mjs",
-    "test:cartoon": "node scripts/test-cartoon.mjs"
+    "test:cartoon": "node scripts/test-cartoon.mjs",
+    "test:explainer": "node scripts/test-explainer.mjs"
   },
   "dependencies": {
     "@remotion/bundler": "4.0.543",

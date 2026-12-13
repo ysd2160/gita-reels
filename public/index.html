@@ -16,6 +16,7 @@ svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke
 .logo{width:40px;height:40px;border-radius:12px;background:var(--gold);color:var(--gold-ink);display:grid;place-items:center;font-weight:800;font-size:19px;margin-bottom:14px}
 .nb{width:60px;border:0;background:none;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;border-radius:12px;cursor:pointer;font-size:11px}
 .nb:hover{background:var(--s2);color:var(--text)}.nb.on{background:var(--s2);color:var(--gold)}
+.nb.studio{background:var(--gold);color:var(--gold-ink);text-decoration:none;font-weight:700;margin-bottom:8px}.nb.studio:hover{background:var(--gold);filter:brightness(1.08);color:var(--gold-ink)}
 .nb.ai{color:var(--ai);margin-top:auto}.nb.ai.on{background:var(--ai-bg)}
 .dotst{width:8px;height:8px;border-radius:50%;background:var(--dim);margin:8px 0 0}.dotst.ok{background:var(--green)}
 /* main */
@@ -113,6 +114,7 @@ pre.tpl{background:var(--bg);border:1px solid var(--line);border-radius:10px;pad
 <div class="app" id="app">
   <nav class="nav">
     <div class="logo">ॐ</div>
+    <a class="nb studio" href="/studio" title="Apni script se explainer reel banao"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Studio</a>
     <button class="nb on" data-v="today" onclick="go('today')"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h14V10"/></svg>Aaj</button>
     <button class="nb" data-v="videos" onclick="go('videos')"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="16" rx="2"/></svg>Videos</button>
     <button class="nb" data-v="plan" onclick="go('plan')"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Plan</button>
@@ -221,10 +223,11 @@ function patch(host,items,key,html){
 }
 
 /* ---- nav ---- */
-function go(v){view=v;['today','videos','plan','uploads','settings'].forEach(k=>$('v-'+k).style.display=k===v?'':'none');document.querySelectorAll('.nb[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+const VIEWS=['today','videos','plan','uploads','settings'];
+function go(v){if(!VIEWS.includes(v))v='today';view=v;if(location.hash.slice(1)!==v)history.replaceState(null,'','#'+v);['today','videos','plan','uploads','settings'].forEach(k=>$('v-'+k).style.display=k===v?'':'none');document.querySelectorAll('.nb[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   ({today:loadToday,videos:loadVideos,plan:loadPlan,uploads:loadUploads,settings:loadSettings})[v]()}
 function editBtn(r,cls,label){if(!r)return'';
-  if(r.editable)return`<a class="${cls}" href="/editor.html?id=${r._id}">${label}</a>`;
+  if(r.editable)return`<a class="${cls}" href="${r.style&&r.style.template==='explainer'?'/studio?id=':'/editor.html?id='}${r._id}">${label}</a>`;
   return`<button class="${cls}" onclick="editRebuild('${r._id}')" title="Edit files delete ho chuki hain - naya look banake edit khulega">${label}</button>`}
 async function editRebuild(id){const r=reels.find(x=>x._id===id)||(plan.items||[]).map(i=>i.reel).find(x=>x&&x._id===id);
   if(!r||!(r.hasScript||r.script))return toast('Is video ka script nahi hai, edit nahi ho sakta');
@@ -503,10 +506,10 @@ async function loadSettings(){const[st,s2,me]=await Promise.all([api('/settings'
   $('setBody').innerHTML=`${accountBox}<div class="box"><h4>Roz ka automation</h4><div class="form">${chk('automation','Roz khud videos banao','Set time par aaj ki videos shuru ho jaati hain')}${inp('generateAt','Generation time (IST)','time')}${inp('shorts','Shorts per day','number','min=0 max=10')}${inp('long','Long videos per day (1 = roz ek 5-min video)','number','min=0 max=3')}
     <div class="f"><label>Publish times (reels), comma se: 07:30, 13:00, 20:30</label><input id="s_shortSlots" value="${esc((st.shortSlots||[]).join(', '))}"></div>${inp('longSlot','Long video (5 min, sirf YouTube) ka time','time')}${inp('planDays','Kitne din aage plan','number','min=1 max=30')}
     <div class="f"><label>Reel ki length</label><select id="s_reelLength">${[['auto','Auto 28-40s (best)'],['25','25s'],['30','30s'],['35','35s'],['45','45s'],['60','60s'],['90','90s (1.5 min)'],['120','120s (2 min, max)']].map(([v,l])=>`<option value="${v}" ${v===String(st.reelLength)?'selected':''}>${l}</option>`).join('')}</select></div>
-    <div class="f"><label>Video template (saari videos isi se banengi)</label><select id="s_visualTemplate">${[['cinematic','Cinematic - asli insaan, film jaisa look (Mahabharat / Baahubali style)'],['anime','Anime - high quality anime film look'],['cartoon','Cartoon - bright 2D cartoon + mascot (rahasya / leela)']].map(([v,l])=>`<option value="${v}" ${v===(st.visualTemplate||'cinematic')?'selected':''}>${l}</option>`).join('')}</select><span class="help">Yahan jo select hoga wahi look, layout aur script type use hoga. Naya template naye videos par lagta hai; purani video ko "New look" se dobara banao.</span></div>
+    <div class="f"><label>Video template (saari videos isi se banengi)</label><select id="s_visualTemplate">${[['explainer','Explainer - vector devta cartoon (viral mythology reels) - recommended'],['cinematic','Cinematic - asli insaan, film jaisa look (Mahabharat / Baahubali style)'],['anime','Anime - high quality anime film look'],['cartoon','Cartoon - bright 2D cartoon + mascot (rahasya / leela)']].map(([v,l])=>`<option value="${v}" ${v===(st.visualTemplate||'explainer')?'selected':''}>${l}</option>`).join('')}</select><span class="help">Yahan jo select hoga wahi look, layout aur script type use hoga. Naya template naye videos par lagta hai; purani video ko "New look" se dobara banao.</span></div>
     <div class="f"><label>Cartoon videos ke captions</label><select id="s_captionScript">${[['devanagari','Hindi (देवनागरी) - recommended'],['roman','Roman Hinglish']].map(([v,l])=>`<option value="${v}" ${v===(st.captionScript||'devanagari')?'selected':''}>${l}</option>`).join('')}</select></div>
     <div class="f"><label>Long video ki length (max 10 min)</label><select id="s_longMinutes">${[[5,'5 min'],[7,'7 min'],[10,'10 min (max)']].map(([v,l])=>`<option value="${v}" ${v===Number(st.longMinutes||5)?'selected':''}>${l}</option>`).join('')}</select></div>
-    ${chk('prewriteScripts','Script pehle se likho (00:15)','Home par topic + script ready dikhta hai')}${inp('keepHours','Files delete hon (ghante)','number','min=1 max=168')}${chk('autoApprove','Auto-approve','Off = pehle tum review karoge (recommended)')}</div></div>
+    ${chk('explainerSubtitles','Explainer: neeche poori line ke subtitles bhi','Off = sirf upar chhota keyword caption (reference reels jaisa)')}${chk('prewriteScripts','Script pehle se likho (00:15)','Home par topic + script ready dikhta hai')}${inp('keepHours','Files delete hon (ghante)','number','min=1 max=168')}${chk('autoApprove','Auto-approve','Off = pehle tum review karoge (recommended)')}</div></div>
   <div class="box"><h4>Publishing</h4><p class="help" style="margin-top:0">Reels (30-120 sec) jaati hain <b>YouTube + Instagram</b> dono par. Long video (5-10 min) sirf <b>YouTube</b> par. Status Uploads page par dikhta hai.</p><div class="form">${chk('autoPublish','Time par khud post karo')}<div class="f"><label>YouTube visibility</label><select id="s_youtubePrivacy">${['public','unlisted','private'].map(v=>`<option ${v===st.youtubePrivacy?'selected':''}>${v}</option>`).join('')}</select></div>
     ${chk('youtube','YouTube upload',yt.configured?(yt.connected?'Connected':'Upar "YouTube connect" dabao'):'Server par YouTube keys nahi hain')}${chk('instagram','Instagram Reels upload',ia.configured?'Connected':'Upar Instagram connect karo')}</div></div>
   <div class="box"><h4>Voice</h4><p class="help" style="margin-top:0">Abhi: <b>${s2.voice.length?esc(s2.voice[0])+' ('+esc(s2.voiceName[s2.voice[0]]||'')+')':'koi nahi'}</b>. Sabse natural Hindi ke liye Sarvam key daalo.</p><div class="form">
@@ -525,13 +528,14 @@ async function userPw(id){const pw=prompt('Is user ka naya password (8+ akshar):
 const KN={gemini:'Gemini',cloudflare:'Cloudflare images',pollinations:'Pollinations',sarvam:'Sarvam voice',elevenlabs:'ElevenLabs',google:'Google TTS',pexels:'Pexels',pixabay:'Pixabay'};
 async function testVoice(){$('vt').disabled=true;$('vm').textContent='Sample ban raha hai…';await put('/settings',{voiceGemini:$('s_voiceGemini').value,voiceSarvam:$('s_voiceSarvam').value.trim(),voiceEleven:$('s_voiceEleven').value.trim()});
   const r=await fetch('/api/voice/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});$('vt').disabled=false;if(!r.ok){$('vm').textContent='Fail: '+((await r.json()).error||r.status);return}$('vm').textContent='Chal raha hai…';const a=new Audio(URL.createObjectURL(await r.blob()));a.onended=()=>$('vm').textContent='';a.play();loadStatus()}
-async function saveSettings(){const g=k=>$('s_'+k),b={};['automation','prewriteScripts','autoApprove','autoPublish','youtube','instagram'].forEach(k=>b[k]=g(k).checked);['generateAt','longSlot','youtubePrivacy','reelLength','visualTemplate','captionScript'].forEach(k=>b[k]=g(k).value);['shorts','long','planDays','keepHours','longMinutes'].forEach(k=>b[k]=+g(k).value);['voiceGemini','voiceSarvam','voiceEleven'].forEach(k=>b[k]=g(k).value.trim());b.shortSlots=g('shortSlots').value.split(',').map(s=>s.trim()).filter(Boolean);
+async function saveSettings(){const g=k=>$('s_'+k),b={};['automation','explainerSubtitles','prewriteScripts','autoApprove','autoPublish','youtube','instagram'].forEach(k=>b[k]=g(k).checked);['generateAt','longSlot','youtubePrivacy','reelLength','visualTemplate','captionScript'].forEach(k=>b[k]=g(k).value);['shorts','long','planDays','keepHours','longMinutes'].forEach(k=>b[k]=+g(k).value);['voiceGemini','voiceSarvam','voiceEleven'].forEach(k=>b[k]=g(k).value.trim());b.shortSlots=g('shortSlots').value.split(',').map(s=>s.trim()).filter(Boolean);
   const r=await put('/settings',b);const rt=r.retimed;toast(r.error||(rt&&(rt.plans||rt.reels)?`Save ho gayi ✓ Naye time par: ${rt.plans} plan aur ${rt.reels} bani hui video${rt.locked?` (${rt.locked} video pehle hi upload/schedule ho chuki, unka time nahi badla)`:''}`:'Settings save ho gayi ✓'),rt&&(rt.plans||rt.reels)?6500:3200);loadStatus()}
 async function loadStatus(){const s=await api('/status');$('dot').classList.toggle('ok',!s.error&&s.voice&&s.voice.length>0);$('dot').title=s.error?'Server error':`Voice: ${(s.voice||[]).join(', ')||'none'} · Images: ${(s.images||[]).join(', ')||'stock'} · Music: ${s.music}`}
 
 /* boot */
 if(localStorage.getItem('aiOn'))toggleAI(true);
-renderChat();loadStatus();api('/formats').then(f=>{formats=f;loadToday()});
+renderChat();loadStatus();api('/formats').then(f=>{formats=f;go(location.hash.slice(1)||'today')});
+window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(v&&v!==view)go(v)});
 </script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-// THE 3 VIDEO TEMPLATES. Settings -> "Video template" picks ONE of them and EVERY video follows it:
+// THE VIDEO TEMPLATES (explainer = default, the vector mythology explainer). Settings -> "Video template" picks ONE of them and EVERY video follows it:
 // the look of the pictures, the layout, the captions, the script kind, the Flow prompts.
 // No random looks any more. No other templates exist.
 //   cinematic = real-human film look (like a big Mahabharat / Baahubali film still)
@@ -6,9 +6,23 @@
 //   cartoon   = bright 2D cartoon with a mascot, number stickers (the "Jagannath 7 rahasya" kind)
 import { TOON_PREFIX, TOON_SUFFIX } from './cartoon.js';
 
-export const DEFAULT_TEMPLATE = 'cinematic';
+export const DEFAULT_TEMPLATE = 'explainer';
 
 export const TEMPLATES = {
+  explainer: {
+    id: 'explainer',
+    artId: 'none', // no image AI: Remotion draws every scene (src/remotion/explainer)
+    label: 'Explainer - vector devta cartoon (viral mythology reels)',
+    help: 'Flat vector devta (Ram, Lakshmi, Ganesh, Vishnu ...), raat / mandir / mahal background, diye, upar chhota keyword caption. Image AI ki zaroorat nahi.',
+    mode: 'story',
+    prefix: '', suffix: '',
+    palettes: ['gold-cosmic'],
+    variant: 'explainer', captionStyle: 'box', hookStyle: 'big', transitions: ['fade'],
+    scene: { min: 2.2, max: 4.2 },
+    layout: {},
+    director: '',
+    flow: 'flat 2D vector cartoon animation of Indian deities, dark starry night, glowing diyas, soft camera push',
+  },
   cinematic: {
     id: 'cinematic',
     artId: 'cinematic-real', // id inside ART_STYLES (images.js)

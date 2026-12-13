@@ -36,7 +36,7 @@ Tumhare "2 insta + 2 youtube ek jagah se" wale case ke liye: 2 account banao (ya
 
 ## Naye / badle hue files
 Naye: `server/context.js`, `server/tenancy.js`, `server/auth.js`, `server/crypto.js`, `server/site/login.html`, `MULTIUSER.md`
-Badle: `server/models.js`, `server/config.js`, `server/app.js`, `server/index.js`, `server/cli.js`, `server/services/{queue,retention,planner,publisher,settings,tts}.js`, `server/uploaders/{youtube,instagram}.js`, `server/site/{index,privacy,terms}.html`, `public/index.html`, `public/editor.html`, `.env.example`, `CLAUDE_CONTEXT.md`, `README.md`, `SETUP.md`, `AWS-DEPLOY.md`
+Badle: `server/models.js`, `server/config.js`, `server/app.js`, `server/index.js`, `server/cli.js`, `server/services/{queue,retention,planner,publisher,settings,tts}.js`, `server/uploaders/{youtube,instagram}.js`, `server/site/{index,privacy,terms}.html`, `public/index.html`, `public/editor.html`, `.env.example`, `CLAUDE_CONTEXT.md`, `README.md`, `SETUP.md`, `SETUP.md`
 
 ## Test checklist (sandbox mein MongoDB/node_modules nahi the, isliye ye khud chalake dekho)
 - [ ] Server start hota hai, log mein `[migrate]` / "user account(s)" dikhta hai.

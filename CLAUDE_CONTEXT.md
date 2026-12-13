@@ -20,7 +20,7 @@ Daily plan: 3 reels (+ optional 1 long ~5 min video). Everything is a **story** 
 - `src/editor/main.tsx` - the video editor (React, bundled by `scripts/build-editor.mjs` into `public/editor.js`)
 - `public/index.html` - dashboard (Home, Calendar, Reels, Uploads, Assistant, Plan, Settings); `public/editor.html` - editor shell + CSS
 - `deploy/` - `setup-ec2.sh`, `update.sh`, `nginx.conf`, `gita-reels.service`; service expects the app in `~/automation-claude`
-- `README.md` (features), `AWS-DEPLOY.md` (older scp-based guide), `SETUP.md` (current setup: new EC2 + GitHub + GoDaddy)
+- `README.md` (features), `SETUP.md` (current setup: new EC2 + GitHub + GoDaddy)
 
 ## The editable "project" (Mongo `Reel.project`, edited by the editor, rendered by Remotion)
 `ReelProps` in `src/remotion/Reel.tsx`: `format` ('short' 1080x1920 | 'long' 1920x1080), `durationSec`, `style`, `layout`, `hook`, `lines[{start,end,words[{text,emph,start,end}]}]`, `audio[{url,start,duration,rate}]`, `scenes[{type:'video'|'image'|'none',url,start,end,trim,motion}]`, `shloks`, `chapters`, `cta`, `musicUrl/Volume/On`, `channel`, `seed`.
@@ -70,7 +70,17 @@ Problem reported: pictures do not match the narration / story and are not the ci
 6. **Tested in the sandbox:** `node --check`, `tsc`, `npm run test:cartoon` (25 ok), director with a MOCKED Gemini, settings derivation. **Not tested:** real Gemini director quality, real image providers with a reference image, a full queue run. Run ONE cinematic reel and read the log lines `template:`, `director:`, `visuals:`.
 7. Known limits: writer prompts (`scriptwriter.js` / `gemini.js`) still tell the writer "no close-up faces" for the per-line `image` field; that field is only the fallback now (the director decides). Anime/cinematic Remotion layout = `classic` with different caption styles; no new Remotion code.
 
+## What changed in the explainer session (2026-12-13)
+Goal: reels like the user's reference (viral Hindi mythology explainer: flat vector deities, starry night / temple / palace scenes, diyas, one short keyword caption at the top, a new scene every ~3 s). User pastes their own script.
+1. **New template `explainer` = DEFAULT** (`templates.js`). Remotion draws everything (`src/remotion/explainer/`: `characters.tsx` puppet rig + 25 characters + Sheshnag, `scenery.tsx` 15 backgrounds + 31 props, `Explainer.tsx`, `catalog.json` = all ids, read by server + studio). Variant `explainer` in `Reel.tsx` (needs `project.explainer.scenes`, else falls back to classic). No image AI.
+2. **Director** `server/services/explainer.js`: `splitScript` (creator words kept), `directBeats` (Gemini, one beat per line, validated by `cleanBeat`, keyword fallback `fallbackBeats`), `timeBeats` (scenes timed to voice lines). Beats are stored in `script.explainer.beats` (re-directed when the line count changes; `validateScript` drops them on a script edit).
+3. **Pipeline**: `tpl.id === 'explainer'` (shorts) skips storyboard/images and writes `project.explainer = { scenes, subtitles }`. Long videos with the explainer template use `cinematic`.
+4. **Studio** (`/studio`, `src/editor/studio.tsx` -> `public/studio.js`, built by `npm run build:editor`): paste script -> `/api/explainer/plan` -> edit scenes with live Player preview -> `/api/explainer/create` (reel with `style.template = 'explainer'`). `?id=` edits an existing explainer project (PUT project + render). Dashboard: gold Studio nav button, hash routes (`/#videos` ...), Edit of explainer reels opens the studio, Settings: template list + `explainerSubtitles`. Regenerate keeps the template and (for explainer) the creator's own words.
+5. Removed: `public/index.old.html`, `KAISE_LAGAYE.txt`, `AWS-DEPLOY.md` (use `SETUP.md`).
+6. Tested in the sandbox: `tsc`, both bundles, Remotion stills + a silent demo mp4 (`npm run test:explainer`), studio page in Chromium against a mock API (real split + fallback director). NOT tested: real Gemini director output, real voice, MongoDB, full queue run. Run one studio reel end to end and read the log lines `explainer:` and `visuals: N vector scenes`.
+
 ## Work log (every Claude that works on this project: add a line here)
+- 2026-12-13 - Claude: explainer reels (vector deity cartoon like the viral reference), Studio page for own scripts, dashboard routes, cleanup. Files: src/remotion/explainer/*, server/services/explainer.js, pipeline.js, templates.js, settings.js, shape.js, app.js, src/editor/studio.tsx, public/studio.html, public/index.html, scripts/test-explainer.mjs, GUIDE_EXPLAINER.md.
 - 2026-11-27 - Claude: multi-user (accounts, per-user data/plan/settings, per-user YouTube+Instagram, queue fairness, admin panel). Files: see `MULTIUSER.md`. Not run against a real DB yet.
 - 2026-11-28 - Claude: cartoon reels (rahasya / leela formats, mascot, toon layout, Devanagari captions, SFX, voice lab). Files: see GUIDE_CARTOON_REELS.md.
 - 2026-12-09 - Claude: 3 templates (cinematic/anime/cartoon) in Settings, visual director, reference-image consistency, stock footage off. Files: templates.js (new), storyboard.js, images.js, pipeline.js, settings.js, flowprompts.js, public/index.html.

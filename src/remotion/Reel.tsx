@@ -5,6 +5,8 @@ import {
 import { Background } from './Background';
 import { devanagari, poppins } from './fonts';
 import { ToonOverlay } from './Toon';
+import { Explainer } from './explainer/Explainer';
+import type { ExplainerData } from './explainer/Explainer';
 import { ToonBackdrop } from './ToonBackdrop';
 import type { Backdrop } from './ToonBackdrop';
 import type { Pose } from './mascotArt';
@@ -32,8 +34,8 @@ export type StyleProps = {
   /** video format (shorts only): classic = big hook, captions, CTA | headline = title stays on top | kinetic = one huge word at a time | frame = picture in a rounded window | cinema = letterbox + subtitles */
   variant?: Variant;
 };
-export type Variant = 'classic' | 'headline' | 'kinetic' | 'frame' | 'cinema' | 'toon';
-export const VARIANTS_LIST: Variant[] = ['classic', 'headline', 'kinetic', 'frame', 'cinema', 'toon'];
+export type Variant = 'classic' | 'headline' | 'kinetic' | 'frame' | 'cinema' | 'toon' | 'explainer';
+export const VARIANTS_LIST: Variant[] = ['classic', 'headline', 'kinetic', 'frame', 'cinema', 'toon', 'explainer'];
 /** y values are the CENTRE of the element as a fraction of the canvas height (0..1) */
 export type Layout = {
   hookY: number; capY: number; shlokY: number; ctaY: number;
@@ -64,6 +66,8 @@ export type ReelProps = {
   sfx?: { url: string; at: number; volume: number }[];
   mascot?: { urls?: Record<string, string> };
   toon?: { items: number; tagWord?: string; mascot?: 'fallback' | 'always' | 'never' };
+  /** explainer reels only: vector scenes (characters, background, props, keyword caption) */
+  explainer?: ExplainerData;
 };
 
 export const DEFAULT_LAYOUT: Record<'short' | 'long', Layout> = {
@@ -78,6 +82,7 @@ export const VARIANT_LAYOUT: Record<Variant, Partial<Layout>> = {
   kinetic: { hookY: 0.2, capY: 0.55, capSize: 1.5, ctaY: 0.84 },
   frame: { hookY: 0.115, hookSize: 0.6, capY: 0.79, capSize: 0.9, shlokY: 0.44, ctaY: 0.91 },
   cinema: { hookY: 0.08, hookSize: 0.5, capY: 0.915, capSize: 0.62, shlokY: 0.45, ctaY: 0.78, showProgress: false },
+  explainer: { showProgress: false, showGrain: false, showDust: false, showShlok: false, showHook: false, showCta: false, showCaptions: false },
   toon: { hookY: 0.15, hookSize: 1, capY: 0.8, capSize: 1, ctaY: 0.5, showProgress: false, showGrain: false, showDust: false, showShlok: false },
 };
 
@@ -392,6 +397,29 @@ export const Reel: React.FC<ReelProps> = (props) => {
     const duck = 0.4 + 0.6 * Math.min(1, d / 0.7);
     return props.musicVolume * duck * Math.max(0, Math.min(1, t / 1.2, (props.durationSec - t) / 1.8));
   };
+  const sound = (
+    <>
+      {props.audio.map((a, i) => (
+        <Sequence key={i} from={Math.round(a.start * fps)} durationInFrames={Math.ceil((a.duration + 0.25) * fps)}>
+          <Audio src={a.url} playbackRate={a.rate} volume={L.voiceVolume} />
+        </Sequence>
+      ))}
+      {props.musicUrl && props.musicOn !== false ? <Audio src={props.musicUrl} volume={musicVolume} loop /> : null}
+      {(props.sfx || []).map((e, i) => (
+        <Sequence key={`sfx${i}`} from={Math.max(0, Math.round(e.at * fps))} durationInFrames={Math.ceil(2 * fps)}>
+          <Audio src={e.url} volume={e.volume} />
+        </Sequence>
+      ))}
+    </>
+  );
+  if (V === 'explainer' && props.explainer?.scenes?.length) {
+    return (
+      <AbsoluteFill style={{ backgroundColor: '#000' }}>
+        <Explainer data={props.explainer} lines={props.lines} seed={props.seed} font={devanagari} />
+        {sound}
+      </AbsoluteFill>
+    );
+  }
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
       <Background palette={palette} seed={props.seed} />

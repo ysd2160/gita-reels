@@ -18,5 +18,6 @@ export const VARIANT_LAYOUT = {
   kinetic: { hookY: 0.2, capY: 0.55, capSize: 1.5, ctaY: 0.84 },
   frame: { hookY: 0.115, hookSize: 0.6, capY: 0.79, capSize: 0.9, shlokY: 0.44, ctaY: 0.91 },
   cinema: { hookY: 0.08, hookSize: 0.5, capY: 0.915, capSize: 0.62, shlokY: 0.45, ctaY: 0.78, showProgress: false },
+  explainer: { showProgress: false, showGrain: false, showDust: false, showShlok: false, showHook: false, showCta: false, showCaptions: false },
   toon: { hookY: 0.15, hookSize: 1, capY: 0.8, capSize: 1, ctaY: 0.5, showProgress: false, showGrain: false, showDust: false, showShlok: false },
 };

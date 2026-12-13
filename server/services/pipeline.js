@@ -18,6 +18,7 @@ import { nextSlot } from './scheduler.js';
 import { DEFAULT_LAYOUT, VARIANT_LAYOUT } from './shape.js';
 import { TEMPLATES, templateById } from './templates.js';
 import { PausedError, isTimeout, stopIf } from './control.js';
+import { directBeats, timeBeats } from './explainer.js';
 
 const exists = (f) => fs.access(f).then(() => true, () => false);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -199,8 +200,10 @@ export async function prepareReel(id, { signal } = {}) {
     const fmtDef = formatById(script.formatId);
     // THE template: Settings -> Video template (cinematic | anime | cartoon). It always wins, whatever kind of script was written earlier.
     const st0 = await getSettings();
-    const tpl = templateById(work.style?.template || reel.style?.template || st0.visualTemplate);
+    let tpl = templateById(work.style?.template || reel.style?.template || st0.visualTemplate);
+    if (format === 'long' && tpl.id === 'explainer') tpl = TEMPLATES.cinematic; // the vector explainer is drawn for 9:16 only; long videos keep the film look
     const toon = format === 'short' && tpl.id === 'cartoon';
+    const explainer = format === 'short' && tpl.id === 'explainer';
     log(`template: ${tpl.id}`);
     if (toon) { // cartoon reel: captions in Devanagari (or Roman) as chosen in Settings
       const cap = st0.captionScript === 'roman' ? 'roman' : 'devanagari';
@@ -237,20 +240,33 @@ export async function prepareReel(id, { signal } = {}) {
       style = reel.style?.artStyle && reel.style?.template === tpl.id ? reel.style : styleFor(tpl, prevStyle, format);
       await Reel.updateOne({ _id: id }, { $set: { 'work.style': style } });
     }
-    const usedIds = new Set((await Reel.find({ _id: { $ne: id } }).sort({ createdAt: -1 }).limit(12).select('visualIds')).flatMap((r) => r.visualIds || []));
-    const scenes = Array.isArray(work.scenes) && work.scenes.length ? work.scenes : planScenes(voice.lines, voice.durationSec, format, format === 'short' ? tpl.scene : undefined); // scene length comes from the template (cartoon is FASTEST: a new picture every ~2 s)
-    if (!work.scenes?.length) { await storyboard(scenes, script, { log, template: tpl.id }); await Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes } }); } // prompts saved: a resume does not ask again
-    for (const sc of scenes) if (sc.type && sc.type !== 'none' && !(await sceneFileOk(sc))) { sc.type = undefined; sc.url = ''; }
-    const resumedScenes = scenes.filter((s) => s.type && s.type !== 'none').length;
-    if (resumedScenes) log(`visuals: ${resumedScenes}/${scenes.length} scenes pehle se ready (resume)`);
-    let chain = Promise.resolve();
-    const persist = () => {
-      chain = chain.then(() => Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes, progress: 38 + Math.round((24 * scenes.filter((s) => s.type).length) / Math.max(1, scenes.length)) } })).catch(() => {});
-    };
-    await attachVisuals(scenes, script, style, id, usedIds, voice.shloks, { signal, persist, tpl, log });
-    await chain;
-    log(`visuals: ${scenes.filter((s) => s.type !== 'none').length}/${scenes.length} scenes (${imageProvidersAvailable(tpl.id).join(',') || 'no AI provider'})`);
+    let scenes = [];
+    let exScenes = null;
+    if (explainer) { // vector scenes drawn by Remotion: the director picks background / characters / props / caption per line, timed to the voice
+      let beats = script.explainer?.beats;
+      if (!Array.isArray(beats) || beats.length !== script.lines.length) {
+        beats = await directBeats(script.lines.map((l) => l.speak || l.show), { title: script.hookText, log });
+        script.explainer = { beats };
+        await set(reel, { script });
+      }
+      exScenes = timeBeats(beats, voice.lines, voice.durationSec);
+      log(`visuals: ${exScenes.length} vector scenes (explainer)`);
+    } else {
+      const usedIds = new Set((await Reel.find({ _id: { $ne: id } }).sort({ createdAt: -1 }).limit(12).select('visualIds')).flatMap((r) => r.visualIds || []));
+      scenes = Array.isArray(work.scenes) && work.scenes.length ? work.scenes : planScenes(voice.lines, voice.durationSec, format, format === 'short' ? tpl.scene : undefined); // scene length comes from the template (cartoon is FASTEST: a new picture every ~2 s)
+      if (!work.scenes?.length) { await storyboard(scenes, script, { log, template: tpl.id }); await Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes } }); } // prompts saved: a resume does not ask again
+      for (const sc of scenes) if (sc.type && sc.type !== 'none' && !(await sceneFileOk(sc))) { sc.type = undefined; sc.url = ''; }
+      const resumedScenes = scenes.filter((s) => s.type && s.type !== 'none').length;
+      if (resumedScenes) log(`visuals: ${resumedScenes}/${scenes.length} scenes pehle se ready (resume)`);
+      let chain = Promise.resolve();
+      const persist = () => {
+        chain = chain.then(() => Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes, progress: 38 + Math.round((24 * scenes.filter((s) => s.type).length) / Math.max(1, scenes.length)) } })).catch(() => {});
+      };
+      await attachVisuals(scenes, script, style, id, usedIds, voice.shloks, { signal, persist, tpl, log });
+      await chain;
+      log(`visuals: ${scenes.filter((s) => s.type !== 'none').length}/${scenes.length} scenes (${imageProvidersAvailable(tpl.id).join(',') || 'no AI provider'})`);
 
+    }
     stopIf(signal);
     await set(reel, { progress: 62 });
     const seed = Math.floor(Math.random() * 100000);
@@ -277,7 +293,8 @@ export async function prepareReel(id, { signal } = {}) {
       chapters: format === 'long' ? (script.sections || []).map((s) => ({ at: Math.max(0, +(voice.lines[s.startLine].start - 0.3).toFixed(2)), title: s.title })) : [],
       cta: script.cta,
       musicUrl: music ? (music.generated ? audioUrl(music.file) : music.url) : null,
-      musicVolume: toon ? Math.min(config.music.volume, 0.14) : config.music.volume,
+      musicVolume: toon || explainer ? Math.min(config.music.volume, 0.14) : config.music.volume,
+      ...(explainer ? { explainer: { scenes: exScenes, subtitles: !!st0.explainerSubtitles } } : {}),
       ...(toon ? { sfx, mascot: { urls: await mascotUrls() }, toon: { items: script.items || 0, tagWord: fmtDef?.tagWord || '', mascot: script.deity === 'shiva' ? 'never' : /^(always|never)$/i.test(process.env.CARTOON_MASCOT || '') ? process.env.CARTOON_MASCOT.toLowerCase() : 'fallback' } } : {}),
       musicOn: true,
       channel: config.channelName,
