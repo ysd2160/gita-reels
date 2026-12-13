@@ -476,7 +476,13 @@ export function createApp() {
   app.post('/api/plan/week/ai', wrap(async (req, res) => res.json(await planWeekWithAI({ brief: String(req.body?.brief || '').slice(0, 1500) }))));
   // The creator's own scripts, plain text, 1 day up to a month: { text, startDate? }  (nothing is rewritten by AI; see parseOwnScripts for the format)
   // the ready-made 30-day pack (60 viral mythology explainer scripts, docs/MONTH_PACK_30_DIN.txt)
-  app.get('/api/plan/month-pack', wrap(async (_req, res) => res.type('text').send(await fs.readFile(path.join(ROOT_DIR, 'docs/MONTH_PACK_30_DIN.txt'), 'utf8'))));
+  // ready 30-day packs: ?name=mahadev | krishna (90 reels, 3 a day) | mix (60 reels, 2 a day)
+  const PACKS = { mahadev: 'docs/packs/mahadev-30.txt', krishna: 'docs/packs/krishna-30.txt', mix: 'docs/MONTH_PACK_30_DIN.txt' };
+  app.get('/api/plan/month-pack', wrap(async (req, res) => {
+    const file = PACKS[String(req.query.name || 'mix')];
+    if (!file) return res.status(404).json({ error: 'Pack nahi mila' });
+    res.type('text').send(await fs.readFile(path.join(ROOT_DIR, file), 'utf8'));
+  }));
   app.post('/api/plan/scripts/import', wrap(async (req, res) => {
     const text = String(req.body?.text || '');
     if (!text.trim()) return res.status(400).json({ error: 'Scripts ka text paste karo' });

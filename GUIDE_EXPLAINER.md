@@ -32,16 +32,25 @@ Bani hui video ke scenes baad mein badalne ho: Videos page -> **Edit** (explaine
 - Naya character / prop: `characters.tsx` SPECS / `scenery.tsx` Prop mein jodo + `catalog.json` mein id. Director apne aap use karega.
 - Art check bina DB ke: `npm run test:explainer -- storage/test-explainer --video`
 
-## 30 din ka viral pack (60 reels) - ek mahine tak kuch karna nahi
-`docs/MONTH_PACK_30_DIN.txt` mein 60 ready scripts hain (roz 2): Diwali ka rahasya, Neelkanth, Ganesh ji ka sir, Hanuman ji ka sindoor,
-Urmila, Ram Setu, Karna, Barbarik, Jagannath, Narasimha, Kedarnath, Somnath, Govardhan, Kalki ... har ek ~40-55 sec, hook sawaal se shuru,
-aakhir mein comment wala sawaal.
+## 30 din ke ready packs - ek mahine tak kuch karna nahi
+| Pack | File | Reels | Kis account ke liye |
+|---|---|---|---|
+| 🔱 Mahadev | `docs/packs/mahadev-30.txt` | 90 (roz 3) | Shiv / Mahadev wala account: Neelkanth, Kaal Bhairav, 12 jyotirlinga, Markandeya, Ravan aur Kailash, Kannappa, Nataraj ... |
+| 🦚 Krishna | `docs/packs/krishna-30.txt` | 90 (roz 3) | Krishna wala account: janm, makhan chor, Kaliya, Gita gyan, Mahabharat, Meera, Nidhivan, Vishnu avatar ... |
+| 🕉 Mix | `docs/MONTH_PACK_30_DIN.txt` | 60 (roz 2) | Sab devta mix |
 
-1. **Settings**: Video template = **Explainer**, **Roz khud videos banao** = on, **Auto-approve** = on, **Time par khud post karo** = on,
-   **Shorts per day = 2**, publish times jaise `09:30, 19:30`. Long video nahi chahiye to **Long videos per day = 0**.
-   YouTube + Instagram dono connected hon (Settings -> Mere YouTube + Instagram account).
-2. **Plan** page -> "30 din ka viral pack" -> Din 1 ki date chuno -> **30 din ka pack plan mein daalo**.
-3. Bas. Roz Generation time par 2 videos banengi aur dono accounts par time par post hongi. Uploads page par status dikhta hai.
+Har script ~35-50 sec, hook sawaal se shuru, aakhir mein comment wala sawaal. Ek pack mein koi kahani do baar nahi.
+
+Har user account ka plan, settings aur YouTube/Instagram alag hain, isliye **har account mein alag se login karke** apna pack daalo:
+
+1. **Settings** (har account mein): Video template = **Explainer**, **Roz khud videos banao** = on, **Auto-approve** = on,
+   **Time par khud post karo** = on, **Shorts per day = 3** (Mix ke liye 2), publish times jaise `07:30, 13:00, 20:30`,
+   **Long videos per day = 0**. YouTube + Instagram dono connected hon.
+2. **Plan** page -> "30 din ka ready pack" -> pack chuno (Mahadev / Krishna) -> Din 1 ki date -> **30 din ka pack plan mein daalo**.
+3. Bas. Roz Generation time par 3 videos banengi aur us account ke YouTube + Instagram par time par post hongi.
+
+Packs dobara banane ho (src mein script badli ho): `python3 docs/packs/build.py` (`docs/packs/src/*.txt` + Mix pack ki matching
+scripts -> 90 scripts, 3 per Din).
 
 Explainer template mein aapki script ke shabd **bilkul waise hi** bole jaate hain (koi AI rewrite nahi), AI sirf scenes chunta hai.
 Gemini kuch der band ho tab bhi script wahi rahti hai.
