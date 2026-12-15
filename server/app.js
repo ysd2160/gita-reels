@@ -28,7 +28,6 @@ import { integrationStatus, platformStatus, startPublish } from './services/publ
 import { youtubeAuthUrl, youtubeConfigured, youtubeDisconnect, youtubeExchange } from './uploaders/youtube.js';
 import { instagramCheck, instagramConnect, instagramDisconnect, verifySignedVideo } from './uploaders/instagram.js';
 import { flowPrompts } from './services/flowprompts.js';
-import { CATALOG, cleanBeat, directBeats, estimateTiming, keywordOf, splitScript } from './services/explainer.js';
 
 const rel = (project) => JSON.parse(JSON.stringify(project).split(config.baseUrl).join('')); // browser uses same-origin URLs
 const abs = (project) => JSON.parse(JSON.stringify(project).replace(/"(\/(?:media|assets)\/)/g, `"${config.baseUrl}$1`));
@@ -218,36 +217,6 @@ export function createApp() {
     const script = validateScript(toApiShape(req.body.script));
     res.json(await createReel(String(req.body.topic || script.hookText).slice(0, 120), { script }));
   }));
-  // ------------------------------------------------ explainer studio: paste a script -> vector mythology explainer reel
-  app.get('/studio', (_req, res) => res.sendFile(path.join(config.paths.public, 'studio.html')));
-  app.get('/api/explainer/catalog', (_req, res) => res.json(CATALOG));
-  const cleanLines = (arr) => (Array.isArray(arr) ? arr : []).map((l) => String(l || '').replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean);
-  // step 1: script -> lines + one scene per line (nothing is saved, no voice is made)
-  app.post('/api/explainer/plan', wrap(async (req, res) => {
-    const lines = req.body?.lines ? cleanLines(req.body.lines) : splitScript(String(req.body?.text || '').slice(0, 15000));
-    if (lines.length < 5) return res.status(400).json({ error: `Script bahut chhoti hai: ${lines.length} line(s). Kam se kam 5 lines / sentences chahiye.` });
-    if (lines.length > 60) return res.status(400).json({ error: `Script bahut lambi hai: ${lines.length} lines (max 60, ~2 min).` });
-    const beats = await directBeats(lines, { title: String(req.body?.title || '').slice(0, 120) });
-    res.json({ lines, beats, timing: estimateTiming(lines) });
-  }));
-  // step 2: make the video (voice -> scenes timed to the voice -> render). The template is always "explainer" for these.
-  app.post('/api/explainer/create', wrap(async (req, res) => {
-    const lines = cleanLines(req.body?.lines);
-    if (lines.length < 5 || lines.length > 60) return res.status(400).json({ error: '5 se 60 lines chahiye' });
-    const title = String(req.body?.title || '').trim().slice(0, 120) || keywordOf(lines[0]);
-    const tags = Array.isArray(req.body?.hashtags) ? req.body.hashtags : String(req.body?.hashtags || '').split(/[\s,]+/);
-    const script = validateScript({
-      format_id: 'modern_story',
-      hook_text: title,
-      lines: lines.map((t) => (/[\u0900-\u097F]/.test(t) ? { speak: t, show: t } : { show: t })),
-      cta: String(req.body?.cta || '').slice(0, 80) || 'Follow karo aur share karo',
-      caption: String(req.body?.caption || '').slice(0, 2000) || title,
-      hashtags: tags.filter(Boolean).length ? tags : ['#sanatandharma', '#hindu', '#mythology', '#bhakti', '#shorts'],
-    });
-    if (Array.isArray(req.body?.beats) && req.body.beats.length === lines.length) script.explainer = { beats: req.body.beats.map((b) => cleanBeat(b)) };
-    const reel = await createReel(title, { script, style: { template: 'pro' } });
-    res.json({ ok: true, id: reel._id });
-  }));
   // ---- one video at a time: stop a video (keeps what it made) and continue it later from the same step
   app.get('/api/queue', wrap(async (_req, res) => res.json(queueState())));
   app.post('/api/reels/:id/pause', wrap(async (req, res) => {
@@ -281,7 +250,7 @@ export function createApp() {
     const reel = await Reel.findById(req.params.id);
     if (!reel) return res.status(404).json({ error: 'not found' });
     const patch = { status: 'queued', progress: 0, error: null, videoFile: null, style: reel.style?.template ? { template: reel.style.template } : null, visualIds: [], project: null, work: null, pausedStage: null };
-    if (req.query.mode !== 'render') patch.script = (reel.script?.own || reel.style?.template === 'explainer' || reel.style?.template === 'pro') && reel.script ? { ...reel.script, explainer: null } : null; // explainer reels keep the creator's own words; only the scenes are directed again
+    if (req.query.mode !== 'render') patch.script = reel.script?.own ? reel.script : null; // the creator's own words are kept; AI scripts are written again
     await Reel.updateOne({ _id: reel._id }, patch);
     enqueue(reel._id);
     res.json({ ok: true });

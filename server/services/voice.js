@@ -8,7 +8,7 @@ import { CHANT_HOLD, GAP_LINE, GAP_SPEECH, LEAD_IN, TAIL, CAP_LEAD, wordTimings,
 import { getShloks } from './shape.js';
 import { stopIf } from './control.js';
 
-/** the words shown as captions for line i. Normal reels: the Roman Hinglish `show`. Cartoon reels (script.capScript === 'devanagari'): the Devanagari `speak`, with the yellow key word taken from `show` (same words, same order) */
+/** the words shown as captions for line i. Normal reels: the Roman Hinglish `show`. Devanagari captions (script.capScript === 'devanagari'): the Devanagari `speak`, with the yellow key word taken from `show` (same words, same order) */
 export function captionLine(script, i) {
   const l = script.lines[i];
   if (script.capScript !== 'devanagari' || !l.speak) return l.show;

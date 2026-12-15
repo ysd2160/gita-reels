@@ -1,7 +1,7 @@
 // What was made recently (hooks, shlokas, formats), so every new script is different from it.
 import { Plan, Reel } from '../models.js';
 import { getSettings } from './settings.js';
-import { MAX_SEC, MIN_SEC, cartoonTargetSec, formatById, pickFormat, randomTargetSec } from '../formats.js';
+import { MAX_SEC, MIN_SEC, formatById, pickFormat, randomTargetSec } from '../formats.js';
 import { generateScript } from './scriptwriter.js';
 import { scriptFromText } from './gemini.js';
 
@@ -32,8 +32,7 @@ export async function writeShortScript({ topic, formatId, targetSec, notes, excl
   const st = await getSettings();
   const ctx = await recentContext({ excludePlanId });
   const fmt = formatById(formatId) || formatById(pickFormat({ recent: ctx.recentFormats, mode: st.contentMode }));
-  // cartoon lists need ~50 s; a length picked in Settings or in the plan still wins
-  const sec = fmt.cartoon && !(Number(targetSec) >= MIN_SEC) && !(Number(st.reelLength) >= MIN_SEC) ? cartoonTargetSec(fmt) : await resolveTargetSec(targetSec);
+  const sec = await resolveTargetSec(targetSec);
   return generateScript(topic, { ...ctx, formatId: fmt.id, targetSec: sec, notes, pillar, shlokPercent: st.shlokPercent });
 }
 

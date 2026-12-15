@@ -60,16 +60,9 @@ function applyReply(scenes, arr, bible) {
   return n;
 }
 
-export async function storyboard(scenes, script, { log = () => {}, template = 'cinematic' } = {}) {
+export async function storyboard(scenes, script, { log = () => {}, template = '' } = {}) {
   const tpl = templateById(template);
   try {
-    if (tpl.id === 'cartoon') { // cartoon scripts: the writer already wrote an EMPTY background place for every line (no extra call needed)
-      for (const sc of scenes) {
-        if (sc.prompt) continue;
-        const p = String(script.lines[sc.line]?.scene || '').trim();
-        if (p.length > 12) sc.prompt = p.slice(0, 400);
-      }
-    }
     if (!scenes.some((s) => !s.prompt)) return scenes;
     let bible = null;
     let total = 0;

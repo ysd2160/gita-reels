@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Player, PlayerRef } from '@remotion/player';
-import { DEFAULT_LAYOUT, Layout, Reel, ReelProps, Scene, VARIANTS_LIST, VARIANT_LAYOUT, Variant } from '../remotion/Reel';
+import { DEFAULT_LAYOUT, Layout, Reel, ReelProps, Scene } from '../remotion/Reel';
 import { TEMPLATES } from '../remotion/templates';
 
 const FPS = 30;
@@ -238,8 +238,7 @@ function App() {
 
   // draggable on-canvas elements
   const handles: { key: 'hookY' | 'capY' | 'shlokY' | 'ctaY'; label: string; show: boolean }[] = [
-    { key: 'hookY', label: 'Hook', show: L.showHook }, { key: 'capY', label: 'Captions', show: L.showCaptions },
-    { key: 'shlokY', label: 'Shlok', show: L.showShlok }, { key: 'ctaY', label: 'CTA', show: L.showCta },
+    { key: 'capY', label: 'Captions', show: L.showCaptions },
   ];
   const drag = (key: 'hookY' | 'capY' | 'shlokY' | 'ctaY') => (e: React.PointerEvent) => {
     e.preventDefault();
@@ -356,35 +355,12 @@ function App() {
           <div className="ph">Inspector · {TABS.find((x) => x.k === tab)?.label}</div>
           <div className="pb pbody">
             {tab === 'elements' && (<>
-              <p className="help">Preview par Hook / Captions / Shlok / CTA ke handle ko upar-neeche drag karo.</p>
-              <h4>Hook</h4>
-              <Row label="Text"><input value={p.hook} onChange={(e) => up({ hook: e.target.value })} /></Row>
-              <Toggle v={L.showHook} on={(b) => upLayout({ showHook: b })} label="Show hook" />
-              <Row label="Size"><Slider v={L.hookSize} on={(n) => upLayout({ hookSize: n })} min={0.5} max={1.6} /></Row>
+              <p className="help">Preview par Captions ke handle ko upar-neeche drag karo. Is template mein sirf caption dikhta hai.</p>
               <h4>Captions</h4>
               <Toggle v={L.showCaptions} on={(b) => upLayout({ showCaptions: b })} label="Show captions" />
               <Row label="Size"><Slider v={L.capSize} on={(n) => upLayout({ capSize: n })} min={0.5} max={1.6} /></Row>
-              <h4>Shlok card{p.shloks.length > 1 ? 's' : ''}</h4>
-              <Toggle v={L.showShlok} on={(b) => upLayout({ showShlok: b })} label="Show shlok card" />
-              {p.shloks.map((s, i) => (
-                <div className="ln" key={i}>
-                  <Row label={`Sanskrit ${i + 1}`}><textarea rows={3} value={s.sanskrit} onChange={(e) => up({ shloks: p.shloks.map((x, k) => (k === i ? { ...x, sanskrit: e.target.value } : x)) })} /></Row>
-                  <div className="two"><Row label="Reference"><input value={s.reference} onChange={(e) => up({ shloks: p.shloks.map((x, k) => (k === i ? { ...x, reference: e.target.value } : x)) })} /></Row>
-                    <Row label="From / to (s)"><div className="two"><Num v={s.from} on={(n) => up({ shloks: p.shloks.map((x, k) => (k === i ? { ...x, from: n } : x)) })} /><Num v={s.to} on={(n) => up({ shloks: p.shloks.map((x, k) => (k === i ? { ...x, to: n } : x)) })} /></div></Row></div>
-                </div>
-              ))}
-              <h4>CTA / end text</h4>
-              <Row label="Text"><input value={p.cta} onChange={(e) => up({ cta: e.target.value })} /></Row>
-              <Toggle v={L.showCta} on={(b) => upLayout({ showCta: b })} label="Show CTA" />
               <h4>Channel watermark</h4>
               <Row label="Text"><input value={p.channel} onChange={(e) => up({ channel: e.target.value })} placeholder="@yourchannel" /></Row>
-              {isLong && (<><h4>Chapters</h4>{p.chapters.map((c, i) => (
-                <div className="two" key={i}><input value={c.title} onChange={(e) => up({ chapters: p.chapters.map((x, k) => (k === i ? { ...x, title: e.target.value } : x)) })} /><Num v={c.at} on={(n) => up({ chapters: p.chapters.map((x, k) => (k === i ? { ...x, at: n } : x)) })} /></div>
-              ))}</>)}
-              <h4>Overlays</h4>
-              <Toggle v={L.showProgress} on={(b) => upLayout({ showProgress: b })} label="Progress bar" />
-              <Toggle v={L.showGrain} on={(b) => upLayout({ showGrain: b })} label="Film grain" />
-              <Toggle v={L.showDust} on={(b) => upLayout({ showDust: b })} label="Floating dust" />
             </>)}
 
             {tab === 'scene' && scene && (<>
@@ -432,10 +408,6 @@ function App() {
                 <Row label="Text colour"><input type="color" value={p.textColor || TEMPLATES[p.style.templateId]?.text || '#ffffff'} onChange={(e) => up({ textColor: e.target.value })} /></Row>
               </div>
               <button className="btn sm" onClick={() => up({ accent: '', textColor: '' })}>Reset colours</button>
-              <Row label="Video format (layout)"><select value={p.style.variant || 'classic'} onChange={(e) => { const v = e.target.value as Variant; setP((o) => (o ? { ...o, style: { ...o.style, variant: v }, layout: { ...DEFAULT_LAYOUT[o.format], ...o.layout, ...(o.format === 'short' ? { hookY: DEFAULT_LAYOUT.short.hookY, hookSize: 1, capY: DEFAULT_LAYOUT.short.capY, capSize: 1, shlokY: DEFAULT_LAYOUT.short.shlokY, ctaY: DEFAULT_LAYOUT.short.ctaY, showProgress: true, ...VARIANT_LAYOUT[v] } : {}) } } : o)); }} disabled={p.format === 'long'}>{VARIANTS_LIST.map((m) => <option key={m} value={m}>{({ classic: 'classic (big hook, captions, CTA)', headline: 'headline (title stays on top)', kinetic: 'kinetic (one big word at a time)', frame: 'frame (picture in a window)', cinema: 'cinema (black bars + subtitles)' } as Record<string, string>)[m]}</option>)}</select></Row>
-              <Row label="Caption style"><select value={p.style.captionStyle} onChange={(e) => up({ style: { ...p.style, captionStyle: e.target.value as never } })}>{['pop', 'box', 'glow'].map((m) => <option key={m}>{m}</option>)}</select></Row>
-              <Row label="Hook style"><select value={p.style.hookStyle} onChange={(e) => up({ style: { ...p.style, hookStyle: e.target.value as never } })}>{['big', 'band'].map((m) => <option key={m}>{m}</option>)}</select></Row>
-              <Row label="Shlok card style"><select value={p.style.shlokStyle} onChange={(e) => up({ style: { ...p.style, shlokStyle: e.target.value as never } })}>{['card', 'minimal', 'band'].map((m) => <option key={m}>{m}</option>)}</select></Row>
             </>)}
 
             {tab === 'audio' && (<>

@@ -2,7 +2,6 @@ import { config } from '../config.js';
 import { VERSES, verseById } from '../verses.js';
 import { FORMATS, PILLARS, formatById, hookStyleById, pillarById } from '../formats.js';
 import { withKeys } from './keypool.js';
-import { POSES, POSE_HELP, detectDeity, finishCartoonScript, isPose } from './cartoon.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -63,18 +62,12 @@ export function validateScript(s) {
       show: String(l.show || '').trim(),
       visual: String(l.visual || '').trim(),
       image: String(l.image || '').trim(),
-      // cartoon formats only (empty for the story formats): mascot pose, empty-background prompt, numbered sticker, short badge
-      pose: isPose(String(l.pose || '').trim().toLowerCase()) ? String(l.pose).trim().toLowerCase() : '',
-      scene: String(l.scene || '').trim().slice(0, 400),
-      item: Number(l.item) > 0 ? Math.min(12, Math.round(Number(l.item))) : 0,
-      tag: String(l.tag || '').trim().slice(0, 30),
-      badge: String(l.badge || '').trim().replace(/\*/g, '').slice(0, 28),
-      cap: String(l.cap || ''), // the writer's own Devanagari line WITH the *key word* marked (cartoon captions)
+      cap: String(l.cap || ''), // the writer's own Devanagari line WITH the *key word* marked (Devanagari captions)
     }))
     .filter((l) => l.show || l.speak);
   if (lines.length < 5 || lines.length > 60) throw new Error(`lines count invalid: ${lines.length}`);
   // shlok is switched off: whatever the AI sends, no verse is ever attached (videos are stories only)
-  const fmt = formatById(s.format_id ?? s.formatId) || formatById('simple');
+  const fmt = formatById(s.format_id ?? s.formatId) || formatById('modern_story');
   const tags = s.hashtags || [];
   const grounding = s.grounding_id ?? s.groundingId;
   return {
@@ -133,7 +126,7 @@ STORYTELLING RULES (every video is ONE STORY, not a lecture; previous videos fel
 ${LANGUAGE_RULES}
 FIELDS
 - "speak": the line exactly as the narrator says it, in Devanagari + English-in-Latin as described in LANGUAGE above, written to be spoken: commas / "।" / "..." where a human pauses. Wrap exactly 1 key emotional word per line in *asterisks*, e.g. "तुम *overthink* नहीं कर रहे". Do NOT output a Roman version, it is generated automatically.
-- "image": English prompt for an AI image generator for that line: concrete scene + lighting + mood, 15-30 words. NO close-up faces: prefer silhouettes seen from behind, hands, symbolic objects (diya, clock, mirror, storm, river, chariot, candle, empty road), landscapes. Consecutive lines must look DIFFERENT. Show the emotion of the line visually. No text/letters in the image.
+- "image": English prompt for an AI image generator for that line: concrete scene + lighting + mood, 15-30 words. Show the NAMED CHARACTER of the story clearly (face, costume, emotion, action) exactly as the narrator says it; add symbolic objects only as detail. Consecutive lines must look DIFFERENT. Show the emotion of the line visually. No text/letters in the image.
 - "visual": 2-4 word stock-footage search fallback for the same scene (e.g. "rain window night").`;
 
 export async function generateTopics(count = 20, existing = []) {
@@ -235,33 +228,7 @@ const ownLine = (l) => {
 export async function scriptFromText(text, topic, format = 'short', formatId = '') {
   const clean = String(text || '').trim();
   if (clean.length < 40) throw new Error('Script bahut chhoti hai');
-  const imageRules = '"image" = English AI-image prompt for that line (concrete scene + light + mood, 15-30 words, no close-up faces, prefer silhouettes/hands/symbolic objects/landscapes, no text), "visual" = 2-4 word stock search.';
-  const cfmt = formatById(formatId);
-  if (format !== 'long' && cfmt?.cartoon) { // the creator's own script for a CARTOON reel: words stay, structure (poses, backgrounds, numbered items) is added
-    const deity = detectDeity(`${topic} ${clean}`);
-    const deityRule = deity === 'shiva' ? 'MAIN CHARACTER: Mahadev (Lord Shiva): every picture shows Mahadev or the other characters of this story (Parvati, Ganesha, Nandi, Bhagiratha ...). NEVER show or mention Krishna.' : deity === 'krishna' ? 'MAIN CHARACTER: Krishna. Never show Mahadev unless the story needs him.' : 'MAIN CHARACTER: the hero of this story; never add Krishna or Mahadev unless the story is about them.';
-    const prompt = `The creator wrote this script for a bright CARTOON explainer reel about ${topic ? `"${topic}"` : 'Krishna / Mahabharat / a temple'} (format "${cfmt.label}"), told as full cartoon paintings, one per line. ${deityRule} KEEP THEIR WORDS AND THEIR ORDER; only fix obvious typos and split into short lines (ONE fact per line, max 12 words). Keep each line in the script the creator used (Devanagari / Roman / mixed); never translate. Wrap 1 key word per line in *asterisks*.
-SCRIPT:
-${clean}
-
-For every line add:
-- "pose": ONE of ${POSES.map((p) => `${p} (${POSE_HELP[p]})`).join(' | ')}. At least 4 different poses, never the same pose in 3 lines in a row.
-- "scene": English prompt (20-35 words) for the cartoon PICTURE of that line: WHO is in it (exact names: Krishna, Yashoda maiya, gopis, Mahadev, Parvati, Ganesha, Arjuna ...), what they are DOING with a clear emotion, WHERE, key objects, light and colour mood. Show the line literally, one moment per picture, cute expressive cartoon characters. Every line a different moment / angle / colour. No text in the picture.
-- "badge": optional, max 3 words, a punchy sticker for the most surprising line of an item (max 4 in the video), else "".
-${cfmt.list ? '- "item": number of the list item (1..N) the line belongs to; the title line and the closing lines get 0; every item has 2 (at most 3) consecutive lines.' : '- "item": always 0.'}
-"hook_text" = big on-screen title, max 7 words, DEVANAGARI. "cta" = max 6 words, Devanagari + English, makes people comment.
-Return JSON ONLY: { "format_id": "${cfmt.id}", "hook_text": "...", "lines": [ { "text": "...", "pose": "shock", "scene": "...", "item": 0, "badge": "", "visual": "2-4 word stock search" } ], "cta": "...", "caption": "1-2 line post caption ending with a question", "hashtags": ["#krishna"] }`;
-    const raw = await callGemini({ contents: asContents(prompt), temperature: 0.3 });
-    raw.format_id = cfmt.id;
-    raw.deity = deity;
-    raw.lines = (raw.lines || []).map((l) => ({ ...l, ...ownLine(l), text: undefined }));
-    const s = validateScript(raw);
-    s.deity = deity;
-    s.lines.forEach((l) => { if (!l.visual) l.visual = topic || 'temple'; if (/\*/.test(l.speak)) l.cap = l.speak; });
-    finishCartoonScript(s, cfmt);
-    await ensureVoiceText(s).catch(() => {}); // Roman caption / Devanagari voice text (retried when the video is made)
-    return s;
-  }
+  const imageRules = '"image" = English AI-image prompt for that line (concrete scene + light + mood, 15-30 words, show the named character clearly with face, costume and emotion, no text), "visual" = 2-4 word stock search.';
   if (format !== 'long') {
     const prompt = `The creator wrote this Hinglish script for a ${topic ? `short video about "${topic}"` : 'short video'} (Bhagavad Gita channel). KEEP THEIR WORDS AND STYLE; only fix obvious typos, split into short lines (max 12 words each) and add structure. Wrap 1 key word per line in *asterisks* for emphasis.
 SCRIPT:
@@ -450,7 +417,6 @@ export async function generateWeekTopics({ slots, avoid = [], brief = '' }) {
   if (!slots.length) return [];
   const list = slots.map((sl, i) => {
     const f = formatById(sl.formatId), p = pillarById(sl.pillar);
-    if (f.cartoon) return `${i + 1}. CARTOON format "${f.label}" - ${f.desc}\n   TOPIC STYLE: ${f.topicStyle}. (No pillar for this slot. Give a title like \"Jagannath Puri ke 7 raaz\" or \"Krishna ne makhan chori kyun ki?\", max 8 words, a DIFFERENT subject every time.)`;
     return `${i + 1}. format "${f.label}" - ${f.desc}${p ? `\n   PILLAR "${p.label}": ${p.desc}. Possible angles (inspiration only): ${p.angles.join('; ')}` : ''}`;
   }).join('\n');
   const prompt = `Plan content for a Hindi/Hinglish channel \"Bhagavad Gita For Modern Problems\" (young Indian audience, 18-35, 25-60 second reels). The story slots talk about ONLY 3 pillars: ${PILLARS.map((p) => p.label).join(' | ')}. Every story topic must sit inside the PILLAR of its slot; the Gita idea only appears inside the story. CARTOON slots are different: they are Krishna / Mahabharat / mandir wonder videos and ignore the pillars.
@@ -476,7 +442,7 @@ For each reel return:
 - "date": "YYYY-MM-DD" ONLY if the document gives an explicit calendar date, else null.
 - "kind": "long" if the plan marks this item as the long / 5 minute / lamba video, otherwise "short". (Normally each day has 3 shorts and at most 1 long.)
 - "topic": short topic/title in Hinglish or English (max 9 words).
-- "format_id": the best match of ${FORMATS.map((f) => `"${f.id}" (${f.label})`).join(', ')}; null if you cannot tell. There is no shlok format: ignore shlok instructions.
+- "format_id": the best match of ${FORMATS.map((f) => `"${f.id}" (${f.label})`).join(', ')}; null if you cannot tell. Words like kahani/story/aaj ki kahani -> modern_story, Mahabharat/Karn/Arjun ki kahani -> epic_story, sawaal-jawab/Arjun-Krishna baat -> dialogue, twist/ant/palat -> twist_story, raaz/mystery/fact -> mystery. There is no shlok format: ignore shlok instructions.
 - "notes": any angle, idea, hook or instruction the plan gives for this reel (one or two sentences, may be empty).
 - "script_text": the COMPLETE ready-to-speak script of this reel if the document contains one (copy it word for word), else null. Do not invent scripts.
 Do not invent reels that are not in the plan. If a day has several reels, return each as its own item with the same day.

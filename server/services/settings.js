@@ -1,6 +1,5 @@
 import { Setting } from '../models.js';
 import { decrypt, encrypt } from '../crypto.js';
-import { DEFAULT_TEMPLATE, normalizeTemplate, templateById } from './templates.js';
 
 export const DEFAULTS = {
   automation: false, // true = the daily plan is generated automatically at generateAt
@@ -12,7 +11,7 @@ export const DEFAULTS = {
   longMinutes: 5, // length of the long video: 5 | 7 | 10 minutes (= number of chapters)
   planDays: 7,
   reelLength: 'auto', // auto | 30 | 45 | 60 | 90 | 120 (seconds) - target length of every short
-  visualTemplate: DEFAULT_TEMPLATE, // 'pro' = the ONE simple professional template (pictures from your script, normal captions, no CTA / top text)
+  captionScript: 'devanagari', // captions in Devanagari (devanagari) or Roman Hinglish (roman)
   shlokPercent: 0, // shlok is switched off: every video is a story
   prewriteScripts: true, // write today's scripts in advance so the Home page shows them
   keepHours: 24, // all files (images, audio, video) of a reel are deleted this many hours after generation
@@ -30,12 +29,12 @@ export async function getSettings() {
   const rows = await Setting.find();
   const out = { ...DEFAULTS };
   for (const r of rows) if (r.key in DEFAULTS) out[r.key] = r.value;
-  out.visualTemplate = normalizeTemplate(out.visualTemplate);
-  out.contentMode = templateById(out.visualTemplate).mode; // 'story' | 'cartoon': which script kinds the planner / writer may pick (derived, not stored)
+  out.contentMode = 'story'; // the one template tells stories (derived, not stored)
+  if (out.voiceGemini === 'Charon') out.voiceGemini = ''; // Charon was the old default voice: treat a saved Charon as "not chosen" so the new .env voice is used
   return out;
 }
 export async function saveSettings(patch) {
-  for (const k of Object.keys(patch)) if (k in DEFAULTS) await Setting.updateOne({ key: k }, { key: k, value: k === 'visualTemplate' ? normalizeTemplate(patch[k]) : patch[k] }, { upsert: true });
+  for (const k of Object.keys(patch)) if (k in DEFAULTS) await Setting.updateOne({ key: k }, { key: k, value: patch[k] }, { upsert: true });
   return getSettings();
 }
 // ---- per-user secrets (YouTube refresh token, Instagram token). Stored encrypted (AES-256-GCM, key from storage/.session_secret / SESSION_SECRET).

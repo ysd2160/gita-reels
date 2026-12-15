@@ -2,8 +2,9 @@
 
 Plan -> script -> natural voice + shloka chant -> AI images animated -> music -> render -> **edit in the dashboard** -> approve -> **auto-upload** (YouTube + Instagram).
 
-## Explainer reels (default) - apni script se viral mythology reel
-Dashboard -> **Studio**: script paste karo -> AI har line ka vector scene banata hai (devta, background, props, keyword caption) -> preview mein badlo -> **Video banao**. Details: `GUIDE_EXPLAINER.md`.
+## The ONE video template: "illustrated" (premium painterly story film)
+Sirf ek hi template hai. Har video: script -> naya voice (fast pace) -> har line ke liye Cloudflare FLUX.2 se painterly picture (script ke characters, pehli picture reference banti hai taaki chehra/costume same rahe) -> slow camera move + soft fade -> upar normal caption (bolta hua word yellow). Screen par **hook text, CTA, shlok card, progress bar nahi** dikhte.
+Voice / speed `.env` mein: `GEMINI_TTS_VOICE`, `VOICE_SPEED`, `SARVAM_SPEAKER`, `SARVAM_PACE`. Images: `CLOUDFLARE_IMAGE_MODEL`, `CLOUDFLARE_STEPS`.
 
 ## Multi-user
 Many users on one server: each signs up, connects their own YouTube + Instagram, and has separate plan/videos/settings. **Read `MULTIUSER.md`.**

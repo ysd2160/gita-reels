@@ -57,11 +57,11 @@ export const config = {
   tts: {
     providers: list(env.TTS_PROVIDERS, 'sarvam,elevenlabs,google,gemini'),
     chant: bool(env.CHANT_SHLOK, true),
-    speed: num(env.VOICE_SPEED, 1.0), // playbackRate for gemini/elevenlabs/google/edge (sarvam uses native pace)
+    speed: num(env.VOICE_SPEED, 1.12), // playbackRate for gemini/elevenlabs/google/edge (sarvam uses native pace)
     gemini: {
       model: env.GEMINI_TTS_MODEL || 'gemini-3.1-flash-tts-preview',
-      voice: env.GEMINI_TTS_VOICE || 'Orus', // clear, firm, professional (was Charon)
-      style: env.TTS_STYLE || 'Narrate the following in clear, natural spoken Hinglish in a calm, confident, professional voice, like a polished documentary narrator. Steady medium pace, neutral warm tone, clean pronunciation, no dramatic acting, no whispering, short natural pauses at full stops',
+      voice: env.GEMINI_TTS_VOICE || 'Fenrir',
+      style: env.TTS_STYLE || 'Narrate the following in natural spoken Hindi (with English words where written), like a confident, engaging documentary storyteller: energetic and clear, brisk pace, quick natural pauses only at commas and full stops, emotion that rises at the dramatic moments and a smile on the hopeful ones. Sound human, never sleepy, never like an announcer or a robot',
       chantStyle: 'Chant this Sanskrit shloka slowly in a deep, resonant, devotional voice, with a gentle melodic cadence and a pause at the end of each line',
     },
     sarvam: {
@@ -69,10 +69,10 @@ export const config = {
       model: env.SARVAM_MODEL || 'bulbul:v3',
       speaker: env.SARVAM_SPEAKER || 'aditya',
       chantSpeaker: env.SARVAM_CHANT_SPEAKER || '',
-      pace: num(env.SARVAM_PACE, 1.0),
+      pace: num(env.SARVAM_PACE, 1.2),
     },
     elevenlabs: { key: K.elevenlabs[0] || '', voiceId: env.ELEVENLABS_VOICE_ID || '', model: env.ELEVENLABS_MODEL || 'eleven_multilingual_v2' },
-    google: { key: K.google[0] || '', voice: env.GOOGLE_TTS_VOICE || 'hi-IN-Chirp3-HD-Orus' },
+    google: { key: K.google[0] || '', voice: env.GOOGLE_TTS_VOICE || 'hi-IN-Chirp3-HD-Fenrir' },
     edge: {
       python: env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3'),
       voice: env.EDGE_VOICE || 'hi-IN-MadhurNeural',
@@ -85,6 +85,8 @@ export const config = {
   images: {
     providers: list(env.IMAGE_PROVIDERS, 'cloudflare,gemini,pollinations'),
     concurrency: num(env.IMAGE_CONCURRENCY, 3),
+    cloudflareModel: env.CLOUDFLARE_IMAGE_MODEL || '@cf/black-forest-labs/flux-2-dev', // flux-2-dev (best, reference images) | @cf/black-forest-labs/flux-2-klein-9b (faster, cheaper) | @cf/black-forest-labs/flux-1-schnell
+    cloudflareSteps: num(env.CLOUDFLARE_STEPS, 28),
     cloudflare: { account: K.cloudflare[0]?.split(':')[0] || '', token: K.cloudflare[0]?.split(':').slice(1).join(':') || '' },
     geminiModel: env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image',
     pollinationsKey: K.pollinations[0] || '',

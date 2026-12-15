@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
 import { Reel } from '../models.js';
-import { MAX_SEC, formatById } from '../formats.js';
+import { MAX_SEC } from '../formats.js';
 import { getSettings } from './settings.js';
 import { verseById } from '../verses.js';
 import { ensureVoiceText, generateLongScript } from './gemini.js';
@@ -14,32 +14,30 @@ import { findLocal, findStock } from './visuals.js';
 import { makeMusic } from './music.js';
 import { renderReel } from './render.js';
 import { nextSlot } from './scheduler.js';
-import { DEFAULT_LAYOUT, VARIANT_LAYOUT } from './shape.js';
-import { TEMPLATES, templateById } from './templates.js';
+import { DEFAULT_LAYOUT } from './shape.js';
+import { templateById } from './templates.js';
 import { PausedError, isTimeout, stopIf } from './control.js';
 
 const exists = (f) => fs.access(f).then(() => true, () => false);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const OVERLAP = 0.24;
-const MIN_SCENE = 2.2; // shorts: no picture stays shorter than ~2 s ...
-const MAX_SCENE = 4.0; // ... or longer than 4 s
+const MIN_SCENE = 1.8; // shorts: a new picture every ~2-3 s ...
+const MAX_SCENE = 3.2; // ... never longer than ~3 s
 const gen = (id) => path.join(config.paths.storage, 'gen', String(id));
 const audioDir = (id) => path.join(config.paths.storage, 'audio', String(id));
 const VARIANTS = ['different angle, closer detail', 'wide establishing shot', 'macro detail, shallow depth of field', 'seen from above'];
 
-/** the look of a video = the chosen template (Settings -> Video template). Only the palette / transition change from one video to the next. */
+/** the look of a video = THE template (only the transition may change from one video to the next) */
 export function styleFor(tpl, prev, format = 'short') {
-  const same = prev?.template === tpl.id;
   return {
     template: tpl.id,
-    variant: format === 'short' ? tpl.variant : 'classic',
+    variant: 'classic',
     artStyle: tpl.artId,
-    templateId: pick(tpl.palettes.filter((t) => !same || t !== prev?.templateId).concat(tpl.palettes.length === 1 ? tpl.palettes : [])),
+    templateId: tpl.palettes[0],
     captionStyle: tpl.captionStyle, shlokStyle: 'minimal', hookStyle: tpl.hookStyle,
-    transition: pick(tpl.transitions.filter((t) => !same || t !== prev?.transition).concat(tpl.transitions.length === 1 ? tpl.transitions : [])),
+    transition: pick(tpl.transitions),
   };
 }
-export const pickStyle = (prev, format = 'short') => styleFor(TEMPLATES.pro, prev, format);
 
 async function set(reel, patch) {
   Object.assign(reel, patch);
@@ -81,12 +79,12 @@ export function planScenes(lines, durationSec, format = 'short', { min = MIN_SCE
   return scenes;
 }
 
-async function attachVisuals(scenes, script, style, id, usedIds, shloks, { signal, persist = () => {}, tpl, log = () => {} } = {}) {
-  const art = ART_STYLES.find((a) => a.id === style.artStyle) || ART_STYLES.find((a) => a.id === tpl.artId) || ART_STYLES[0];
+async function attachVisuals(scenes, script, style, id, usedIds, shloks, { signal, persist = () => {}, log = () => {} } = {}) {
+  const art = ART_STYLES.find((a) => a.id === style.artStyle) || ART_STYLES[0];
   const dir = gen(id);
   const motions = ['in', 'out', 'left', 'right', 'up'];
-  const hasAI = imageProvidersAvailable(tpl.id).length > 0;
-  const allowStock = /^(1|on|yes|true)$/i.test(process.env.ALLOW_STOCK || ''); // .env ALLOW_STOCK=1: stock footage / own files fill scenes the AI could not paint (off by default)
+  const hasAI = imageProvidersAvailable().length > 0;
+  const allowStock = /^(1|on|yes|true)$/i.test(process.env.ALLOW_STOCK || ''); // .env ALLOW_STOCK=1: stock footage / own files fill scenes the AI could not paint (off by default: it never matches the story)
   const useRef = !/^off$/i.test(process.env.IMAGE_REFERENCE || ''); // the first picture with a character is the reference for all the others (same faces + costumes)
   let ref = null;
   const mimeOf = (f) => (/\.png$/i.test(f) ? 'image/png' : 'image/jpeg');
@@ -100,11 +98,11 @@ async function attachVisuals(scenes, script, style, id, usedIds, shloks, { signa
     const need = sc.end - sc.start + OVERLAP + 0.4;
     let v = null;
     if (hasAI) {
-      let scene = sc.prompt || line.image || String(line.show || '').replace(/\*/g, '') || 'a clean realistic scene that matches the narration';
+      let scene = sc.prompt || line.image || String(line.show || '').replace(/\*/g, '') || 'a dramatic painterly scene from the story';
       if (sc.look) scene += `. Characters (must look exactly like this in every picture): ${sc.look}`;
       if (sc.world) scene += `. Overall look: ${sc.world}`;
       if (sc.part) scene += `, ${VARIANTS[(sc.part - 1) % VARIANTS.length]}`;
-      const r = await generateImage(buildPrompt(art, scene), path.join(dir, `scene${i}`), { template: tpl.id, ref: useRef && ref ? ref : null });
+      const r = await generateImage(buildPrompt(art, scene), path.join(dir, `scene${i}`), { ref: useRef && ref ? ref : null });
       if (r) {
         v = { type: 'image', url: `${config.baseUrl}/media/gen/${id}/${path.basename(r.file)}` };
         if (useRef && !ref && (sc.chars?.length || !scenes.some((s) => s.chars?.length))) { try { ref = { buf: await fs.readFile(r.file), mime: mimeOf(r.file) }; } catch { /* no reference then */ } }
@@ -187,11 +185,12 @@ export async function prepareReel(id, { signal } = {}) {
     }
     stopIf(signal);
     const script = { ...reel.script, format };
-    const fmtDef = formatById(script.formatId);
-    // THE template: Settings -> Video template ('pro'). It always wins, whatever kind of script was written earlier.
+    // THE template (the only one). Captions follow Settings -> caption script (Devanagari / Roman).
     const st0 = await getSettings();
-    let tpl = templateById(work.style?.template || reel.style?.template || st0.visualTemplate);
+    const tpl = templateById();
     log(`template: ${tpl.id}`);
+    script.capScript = st0.captionScript === 'roman' ? 'roman' : 'devanagari';
+    await set(reel, { script });
     // tag every video (pillar + hook style), so we can later see which kind of video works
     if (format === 'short' && ((script.pillar && script.pillar !== reel.pillar) || (script.hookStyle && script.hookStyle !== reel.hookStyle))) await set(reel, { pillar: script.pillar || reel.pillar || '', hookStyle: script.hookStyle || reel.hookStyle || '' });
     // creators write Hinglish only; the narrator gets Hindi-in-Devanagari + English-in-Latin (much more natural for TTS)
@@ -206,7 +205,7 @@ export async function prepareReel(id, { signal } = {}) {
       await set(reel, { status: 'voice', progress: Math.max(reel.progress || 0, 18) });
       await fs.rm(audioDir(id), { recursive: true, force: true });
       log('voice...');
-      voice = await buildVoice(script, audioDir(id), { signal, voice: { style: fmtDef?.voice?.style || '', pace: fmtDef?.voice?.pace || 0 } });
+      voice = await buildVoice(script, audioDir(id), { signal });
       await Reel.updateOne({ _id: id }, { $set: { 'work.voice': voice } });
       log(`voice ok via ${voice.provider}${voice.chanted ? ' + chants' : ''}, ${voice.durationSec}s (${script.formatId || 'classic'}${script.verseId ? '' : ', no shlok'})`);
     }
@@ -221,23 +220,19 @@ export async function prepareReel(id, { signal } = {}) {
       style = reel.style?.artStyle && reel.style?.template === tpl.id ? reel.style : styleFor(tpl, prevStyle, format);
       await Reel.updateOne({ _id: id }, { $set: { 'work.style': style } });
     }
-    let scenes = [];
-    {
-      const usedIds = new Set((await Reel.find({ _id: { $ne: id } }).sort({ createdAt: -1 }).limit(12).select('visualIds')).flatMap((r) => r.visualIds || []));
-      scenes = Array.isArray(work.scenes) && work.scenes.length ? work.scenes : planScenes(voice.lines, voice.durationSec, format, format === 'short' ? tpl.scene : undefined); // scene length comes from the template (pro: a new picture every 3-5 s)
-      if (!work.scenes?.length) { await storyboard(scenes, script, { log, template: tpl.id }); await Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes } }); } // prompts saved: a resume does not ask again
-      for (const sc of scenes) if (sc.type && sc.type !== 'none' && !(await sceneFileOk(sc))) { sc.type = undefined; sc.url = ''; }
-      const resumedScenes = scenes.filter((s) => s.type && s.type !== 'none').length;
-      if (resumedScenes) log(`visuals: ${resumedScenes}/${scenes.length} scenes pehle se ready (resume)`);
-      let chain = Promise.resolve();
-      const persist = () => {
-        chain = chain.then(() => Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes, progress: 38 + Math.round((24 * scenes.filter((s) => s.type).length) / Math.max(1, scenes.length)) } })).catch(() => {});
-      };
-      await attachVisuals(scenes, script, style, id, usedIds, voice.shloks, { signal, persist, tpl, log });
-      await chain;
-      log(`visuals: ${scenes.filter((s) => s.type !== 'none').length}/${scenes.length} scenes (${imageProvidersAvailable(tpl.id).join(',') || 'no AI provider'})`);
-
-    }
+    const usedIds = new Set((await Reel.find({ _id: { $ne: id } }).sort({ createdAt: -1 }).limit(12).select('visualIds')).flatMap((r) => r.visualIds || []));
+    const scenes = Array.isArray(work.scenes) && work.scenes.length ? work.scenes : planScenes(voice.lines, voice.durationSec, format, format === 'short' ? tpl.scene : undefined); // scene length comes from the template (a new picture every ~2-3 s)
+    if (!work.scenes?.length) { await storyboard(scenes, script, { log, template: tpl.id }); await Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes } }); } // prompts saved: a resume does not ask again
+    for (const sc of scenes) if (sc.type && sc.type !== 'none' && !(await sceneFileOk(sc))) { sc.type = undefined; sc.url = ''; }
+    const resumedScenes = scenes.filter((s) => s.type && s.type !== 'none').length;
+    if (resumedScenes) log(`visuals: ${resumedScenes}/${scenes.length} scenes pehle se ready (resume)`);
+    let chain = Promise.resolve();
+    const persist = () => {
+      chain = chain.then(() => Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes, progress: 38 + Math.round((24 * scenes.filter((s) => s.type).length) / Math.max(1, scenes.length)) } })).catch(() => {});
+    };
+    await attachVisuals(scenes, script, style, id, usedIds, voice.shloks, { signal, persist, log });
+    await chain;
+    log(`visuals: ${scenes.filter((s) => s.type !== 'none').length}/${scenes.length} scenes (${imageProvidersAvailable().join(',') || 'no AI provider'})`);
     stopIf(signal);
     await set(reel, { progress: 62 });
     const seed = Math.floor(Math.random() * 100000);
@@ -249,22 +244,21 @@ export async function prepareReel(id, { signal } = {}) {
       durationSec: voice.durationSec,
       style,
       accent: '', textColor: '',
-      layout: { ...DEFAULT_LAYOUT[format], ...(format === 'short' ? VARIANT_LAYOUT[style.variant] || {} : {}), ...tpl.layout }, // pro template: no hook text, no CTA, small bottom captions
+      layout: { ...DEFAULT_LAYOUT[format], ...(format === 'short' ? tpl.layout : {}) },
       hook: script.hookText,
       lines: voice.lines,
       audio: voice.audio.map((a) => ({ url: audioUrl(a.file), start: a.start, duration: a.duration, rate: a.rate })),
       scenes,
       shloks: voice.shloks.map((w) => ({ sanskrit: verseById(w.verseId).sanskrit, reference: verseById(w.verseId).ref, from: w.from, to: w.to })),
-      chapters: [], // no chapter cards on the screen (the YouTube chapter list is saved on the reel below)
-      cta: '', // no CTA on the video
+      chapters: format === 'long' ? (script.sections || []).map((s) => ({ at: Math.max(0, +(voice.lines[s.startLine].start - 0.3).toFixed(2)), title: s.title })) : [],
+      cta: script.cta,
       musicUrl: music ? (music.generated ? audioUrl(music.file) : music.url) : null,
-      musicVolume: Math.min(config.music.volume, 0.14), // quiet background music: the voice stays clear
+      musicVolume: Math.min(config.music.volume, 0.16), // voice first: the music stays soft under the narration
       musicOn: true,
       channel: config.channelName,
       seed,
     };
-    const ytChapters = format === 'long' ? (script.sections || []).map((s) => ({ at: Math.max(0, +(voice.lines[s.startLine].start - 0.3).toFixed(2)), title: s.title })) : [];
-    await set(reel, { status: 'render_wait', progress: 66, style, project, chapters: ytChapters, visualIds: scenes.map((s) => s.vid).filter(Boolean) });
+    await set(reel, { status: 'render_wait', progress: 66, style, project, chapters: project.chapters, visualIds: scenes.map((s) => s.vid).filter(Boolean) });
     return true;
   } catch (e) {
     if (e instanceof PausedError) {

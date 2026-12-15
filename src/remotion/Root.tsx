@@ -11,7 +11,7 @@ const demoWords = 'Overthinking se thak gaye ho Raat bhar dimaag chalta rehta ha
 export const demoProps = (format: 'short' | 'long'): ReelProps => ({
   format,
   durationSec: 8,
-  style: { artStyle: 'epic-painting', templateId: 'gold-cosmic', captionStyle: 'box', shlokStyle: 'card', hookStyle: 'big', transition: 'zoom' },
+  style: { artStyle: 'illustrated', templateId: 'dusk', captionStyle: 'clean', shlokStyle: 'card', hookStyle: 'big', transition: 'zoom' },
   accent: '', textColor: '',
   layout: DEFAULT_LAYOUT[format],
   hook: 'Overthinking se thak gaye ho?',

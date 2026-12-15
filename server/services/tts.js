@@ -29,7 +29,7 @@ export const batchProviders = () => T().providers.filter((p) => p !== 'edge' && 
 export const edgeAllowed = () => T().providers.includes('edge');
 const envNum = (name, d) => { const v = process.env[name]; return v === undefined || v === '' || Number.isNaN(Number(v)) ? d : Number(v); };
 // ElevenLabs voice feel (override in .env): lower stability = more emotion / variation, higher style = more dramatic. Good start for storytelling: 0.38 / 0.8 / 0.4
-export const elevenSettings = (pace = 0) => ({ stability: envNum('ELEVENLABS_STABILITY', 0.4), similarity_boost: envNum('ELEVENLABS_SIMILARITY', 0.8), style: envNum('ELEVENLABS_STYLE', 0.4), use_speaker_boost: true, ...(pace ? { speed: Math.min(1.2, Math.max(0.7, pace / 1.05)) } : envNum('ELEVENLABS_SPEED', 1) !== 1 ? { speed: envNum('ELEVENLABS_SPEED', 1) } : {}) });
+export const elevenSettings = (pace = 0) => ({ stability: envNum('ELEVENLABS_STABILITY', 0.4), similarity_boost: envNum('ELEVENLABS_SIMILARITY', 0.8), style: envNum('ELEVENLABS_STYLE', 0.4), use_speaker_boost: true, ...(pace ? { speed: Math.min(1.2, Math.max(0.7, pace / 1.05)) } : envNum('ELEVENLABS_SPEED', 1.1) !== 1 ? { speed: envNum('ELEVENLABS_SPEED', 1.1) } : {}) });
 export const ttsSignature = (o = {}) => `${batchProviders().join('+')}|${T().sarvam.speaker}|${T().gemini.voice}|${T().elevenlabs.voiceId}|${T().google.voice}|${JSON.stringify(elevenSettings(o.pace))}|${o.style || ''}|${o.pace || ''}`;
 
 // ---------------------------------------------------------------- Sarvam (paid after free credits; best Hindi)

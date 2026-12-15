@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Simple professional reels: script -> voice -> pictures from the script -> Remotion render -> dashboard -> YouTube/Instagram",
+  "description": "Illustrated mythology story reels: script -> voice -> AI illustrations (Cloudflare) -> Remotion render -> dashboard -> YouTube/Instagram",
   "scripts": {
     "start": "node server/index.js",
     "make": "node server/cli.js",

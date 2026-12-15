@@ -3,7 +3,7 @@ import { Plan, Reel, Setting, Topic, SEED_LONG, SEED_TOPICS } from '../models.js
 import { extractWeekPlan, generateLongScript, generatePlanTopics, generateWeekTopics, scriptFromText } from './gemini.js';
 import { FORMATS, formatById, pickFormat, pickPillar } from '../formats.js';
 import { recentContext, structureOwnScript, writeShortScript } from './scriptContext.js';
-import { ownScriptLocal } from './explainer.js';
+import { ownScriptLocal } from './ownScript.js';
 import { getSettings } from './settings.js';
 import { computeRetimes } from './retime.js';
 import { enqueue } from './queue.js';
