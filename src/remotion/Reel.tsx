@@ -27,7 +27,7 @@ export type Chapter = { at: number; title: string };
 export type StyleProps = {
   artStyle?: string;
   templateId: string;
-  captionStyle: 'pop' | 'box' | 'glow' | 'strip';
+  captionStyle: 'pop' | 'box' | 'glow' | 'strip' | 'plain';
   shlokStyle: 'card' | 'minimal' | 'band';
   hookStyle: 'big' | 'band';
   transition: 'fade' | 'zoom' | 'slide' | 'flash';
@@ -177,6 +177,10 @@ const Grade: React.FC<{ palette: Palette }> = ({ palette }) => (
   </>
 );
 
+const PlainGrade: React.FC = () => (
+  <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0) 62%, rgba(0,0,0,0.45) 100%)' }} />
+);
+
 const Dust: React.FC<{ palette: Palette; seed: number }> = ({ palette, seed }) => {
   const frame = useCurrentFrame();
   const { w: width, h: height, fps } = useDims();
@@ -236,7 +240,8 @@ const Captions: React.FC<{ lines: Line[]; palette: Palette; mode: StyleProps['ca
   const frame = useCurrentFrame();
   const { fps, isLong, u, fs } = useDims();
   const t = frame / fps;
-  const per = perWords ?? (isLong ? 4 : 2);
+  const plain = mode === 'plain'; // normal captions: sentence case, medium size, several words at once, no pop / uppercase
+  const per = perWords ?? (plain ? (isLong ? 9 : 6) : isLong ? 4 : 2);
 
   const chunks = useMemo(() => {
     const out: { words: Word[]; start: number; end: number }[] = [];
@@ -252,17 +257,21 @@ const Captions: React.FC<{ lines: Line[]; palette: Palette; mode: StyleProps['ca
 
   const chunk = chunks.find((c) => t >= c.start && t < c.end);
   if (!chunk) return null;
-  const pop = spring({ frame: frame - Math.round(chunk.start * fps), fps, durationInFrames: 8, config: { damping: 11, stiffness: 240 } });
+  const pop = plain ? Math.min(1, (frame - Math.round(chunk.start * fps)) / 5) : spring({ frame: frame - Math.round(chunk.start * fps), fps, durationInFrames: 8, config: { damping: 11, stiffness: 240 } });
   const overShlok = shloks.some((s) => t >= s.from - 0.1 && t <= s.to + 0.1);
   const yy = overShlok && !isLong && !noShift ? Math.max(y, 0.72) : y;
-  const base = 94 * u * fs * size;
+  const base = (plain ? 46 : 94) * u * fs * size;
 
   return (
-    <At y={yy} pad={isLong ? 160 : 50}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${6 * u}px ${20 * u * fs}px`, transform: `scale(${0.86 + 0.14 * pop})`, opacity: Math.min(1, pop * 1.6) }}>
+    <At y={yy} pad={plain ? (isLong ? 240 : 70) : isLong ? 160 : 50}>
+      <div style={plain
+        ? { display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${4 * u}px ${12 * u * fs}px`, opacity: Math.max(0, pop), width: 'fit-content', margin: '0 auto', padding: `${12 * u}px ${24 * u}px`, borderRadius: 16 * u, background: 'rgba(0,0,0,0.42)' }
+        : { display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${6 * u}px ${20 * u * fs}px`, transform: `scale(${0.86 + 0.14 * pop})`, opacity: Math.min(1, pop * 1.6) }}>
         {chunk.words.map((w, i) => {
           const active = t >= w.start && t < w.end;
-          const st: React.CSSProperties = {
+          const st: React.CSSProperties = plain ? {
+            fontFamily: `${poppins}, ${devanagari}`, fontWeight: 600, fontSize: base, lineHeight: 1.35, color: palette.text, textShadow: '0 2px 8px rgba(0,0,0,0.7)',
+          } : {
             fontFamily: `${poppins}, ${devanagari}`, fontWeight: 800, fontSize: w.emph ? base * 1.14 : base, textTransform: 'uppercase', letterSpacing: 1, lineHeight: 1.15,
             textShadow: '0 4px 18px rgba(0,0,0,0.95), 0 0 5px rgba(0,0,0,0.95)', color: w.emph ? palette.accent : palette.text,
           };
@@ -390,6 +399,7 @@ export const Reel: React.FC<ReelProps> = (props) => {
   const shloks = props.shloks || [];
   const V: Variant = !isLong && props.style.variant && VARIANTS_LIST.includes(props.style.variant) ? props.style.variant : 'classic';
   const toon = V === 'toon';
+  const plain = props.style.captionStyle === 'plain'; // pro template: clean look, no colour grade, no top text
   const musicVolume = (f: number) => {
     const t = f / fps;
     let d = Infinity;
@@ -423,7 +433,7 @@ export const Reel: React.FC<ReelProps> = (props) => {
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
       <Background palette={palette} seed={props.seed} />
-      <AbsoluteFill style={toon ? undefined : { filter: GRADE[props.style.templateId] ?? GRADE['gold-cosmic'] }}>
+      <AbsoluteFill style={toon || plain ? undefined : { filter: GRADE[props.style.templateId] ?? GRADE['gold-cosmic'] }}>
         {V === 'frame' ? (
           <div style={{ position: 'absolute', left: '5.5%', right: '5.5%', top: '22%', height: '44%', borderRadius: 46, overflow: 'hidden', border: `4px solid ${palette.accent}`, boxShadow: `0 0 80px ${palette.glow}` }}>
             <Scenes scenes={props.scenes} transition={props.style.transition} />
@@ -444,7 +454,7 @@ export const Reel: React.FC<ReelProps> = (props) => {
           <div style={{ position: 'absolute', left: 0, right: 0, bottom: '15%', height: 3, background: palette.accent, opacity: 0.8 }} />
         </>
       ) : null}
-      {toon ? null : <Grade palette={palette} />}
+      {toon ? null : plain ? <PlainGrade /> : <Grade palette={palette} />}
       {L.showDust ? <Dust palette={palette} seed={props.seed} /> : null}
       {L.showGrain ? <Grain seed={props.seed} /> : null}
       {props.audio.map((a, i) => (
@@ -454,7 +464,7 @@ export const Reel: React.FC<ReelProps> = (props) => {
       ))}
       {props.musicUrl && props.musicOn !== false ? <Audio src={props.musicUrl} volume={musicVolume} loop /> : null}
       {L.showProgress ? <Progress palette={palette} durationSec={props.durationSec} /> : null}
-      {props.channel && V !== 'cinema' && V !== 'frame' && !toon ? (
+      {props.channel && V !== 'cinema' && V !== 'frame' && !toon && !plain ? (
         <div style={{ position: 'absolute', top: isLong ? 40 : 150, left: 0, right: 0, textAlign: 'center', fontFamily: poppins, fontWeight: 600, fontSize: 30 * (isLong ? 0.7 : 1), letterSpacing: 4, color: palette.text, opacity: 0.6, textTransform: 'uppercase' }}>{props.channel}</div>
       ) : null}
       {(props.chapters || []).map((c, i) => <ChapterCard key={i} chapter={c} index={i} palette={palette} />)}

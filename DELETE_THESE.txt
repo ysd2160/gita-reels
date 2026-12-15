@@ -1,0 +1,3 @@
+# Ye purani cartoon/explainer test files ab kaam ki nahi (package.json se unke scripts hata diye hain). Delete kar do:
+scripts/test-cartoon.mjs
+scripts/test-explainer.mjs

@@ -22,12 +22,9 @@ export const BANNED_HI = [
 export const HEAVY_HI = ['चिंतन', 'व्याकुल', 'मनःस्थिति', 'अत्यंत', 'प्रयत्न', 'इत्यादि', 'परंतु', 'किंतु', 'अतः', 'निरंतर', 'आत्मविश्वास', 'दूरभाष', 'पुनः', 'रात्रि'];
 
 const IMAGE_MOOD = {
-  modern_story: 'cinematic scenes of modern Indian life told as a story: night city, rain on a window, a phone glowing in the dark, a desk lamp, an empty road, train platform; people only as silhouettes from behind or hands; keep the same main colours across the story',
-  epic_story: 'painterly cinematic scenes of the story, ancient India, warm firelight or dusk, silhouettes, chariots, banners, battlefield dust, no close-up faces',
-  dialogue: 'two silhouettes (a chariot warrior and Krishna) in a vast battlefield dusk, then modern symbolic scenes for the modern doubts',
-  twist_story: 'cinematic story scenes with a quiet mood, then one striking symbolic image for the twist (an opening door, light through a crack, a clock stopping); silhouettes only',
-  mystery: 'dark moody symbolic visuals: old manuscripts, temple stone, mist, lamps, stars, battlefield dust; a sense of secret',
+  simple: 'clean, realistic, natural-light pictures that show exactly what the narrator says: simple compositions, calm natural colours, ordinary real people and real places; no text in the picture',
 };
+IMAGE_MOOD.classic = IMAGE_MOOD.simple;
 
 const wordsOf = (s) => String(s || '').replace(/\*/g, '').split(/\s+/).filter(Boolean);
 const txt = (l) => l.speak || l.show || '';

@@ -12,9 +12,7 @@ export const DEFAULTS = {
   longMinutes: 5, // length of the long video: 5 | 7 | 10 minutes (= number of chapters)
   planDays: 7,
   reelLength: 'auto', // auto | 30 | 45 | 60 | 90 | 120 (seconds) - target length of every short
-  visualTemplate: DEFAULT_TEMPLATE, // explainer | cinematic | anime | cartoon: THE ONE template every video is made with (look of pictures, layout, captions, script kind)
-  explainerSubtitles: false, // explainer reels: also show the full narration as subtitles at the bottom (off = only the keyword caption at the top)
-  captionScript: 'devanagari', // cartoon reels: captions in Devanagari (devanagari) or Roman Hinglish (roman)
+  visualTemplate: DEFAULT_TEMPLATE, // 'pro' = the ONE simple professional template (pictures from your script, normal captions, no CTA / top text)
   shlokPercent: 0, // shlok is switched off: every video is a story
   prewriteScripts: true, // write today's scripts in advance so the Home page shows them
   keepHours: 24, // all files (images, audio, video) of a reel are deleted this many hours after generation

@@ -245,7 +245,7 @@ export function createApp() {
       hashtags: tags.filter(Boolean).length ? tags : ['#sanatandharma', '#hindu', '#mythology', '#bhakti', '#shorts'],
     });
     if (Array.isArray(req.body?.beats) && req.body.beats.length === lines.length) script.explainer = { beats: req.body.beats.map((b) => cleanBeat(b)) };
-    const reel = await createReel(title, { script, style: { template: 'explainer' } });
+    const reel = await createReel(title, { script, style: { template: 'pro' } });
     res.json({ ok: true, id: reel._id });
   }));
   // ---- one video at a time: stop a video (keeps what it made) and continue it later from the same step
@@ -281,7 +281,7 @@ export function createApp() {
     const reel = await Reel.findById(req.params.id);
     if (!reel) return res.status(404).json({ error: 'not found' });
     const patch = { status: 'queued', progress: 0, error: null, videoFile: null, style: reel.style?.template ? { template: reel.style.template } : null, visualIds: [], project: null, work: null, pausedStage: null };
-    if (req.query.mode !== 'render') patch.script = reel.style?.template === 'explainer' && reel.script ? { ...reel.script, explainer: null } : null; // explainer reels keep the creator's own words; only the scenes are directed again
+    if (req.query.mode !== 'render') patch.script = (reel.script?.own || reel.style?.template === 'explainer' || reel.style?.template === 'pro') && reel.script ? { ...reel.script, explainer: null } : null; // explainer reels keep the creator's own words; only the scenes are directed again
     await Reel.updateOne({ _id: reel._id }, patch);
     enqueue(reel._id);
     res.json({ ok: true });

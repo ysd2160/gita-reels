@@ -6,6 +6,8 @@ export type Palette = {
 };
 
 export const TEMPLATES: Record<string, Palette> = {
+  // pro template: plain white captions on a neutral dark base
+  'clean': { bg: ['#0b0d12', '#151a24', '#07090d'], accent: '#ffffff', glow: 'rgba(255,255,255,0.18)', text: '#ffffff' },
   'gold-cosmic': { bg: ['#05030f', '#140b33', '#02010a'], accent: '#f5c451', glow: 'rgba(245,196,81,0.28)', text: '#ffffff' },
   'saffron-dawn': { bg: ['#140400', '#4a1a05', '#080100'], accent: '#ff9933', glow: 'rgba(255,153,51,0.30)', text: '#fff7ee' },
   'midnight-lotus': { bg: ['#020b1a', '#0a2a4a', '#010610'], accent: '#8be9fd', glow: 'rgba(139,233,253,0.25)', text: '#f2fcff' },

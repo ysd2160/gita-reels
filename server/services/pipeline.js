@@ -4,7 +4,6 @@ import path from 'node:path';
 import { config } from '../config.js';
 import { Reel } from '../models.js';
 import { MAX_SEC, formatById } from '../formats.js';
-import { applyBible, finishCartoonScript, makeSfx, mascotUrls, pickBackdrop, planSfx, planToonOverlays } from './cartoon.js';
 import { getSettings } from './settings.js';
 import { verseById } from '../verses.js';
 import { ensureVoiceText, generateLongScript } from './gemini.js';
@@ -18,7 +17,6 @@ import { nextSlot } from './scheduler.js';
 import { DEFAULT_LAYOUT, VARIANT_LAYOUT } from './shape.js';
 import { TEMPLATES, templateById } from './templates.js';
 import { PausedError, isTimeout, stopIf } from './control.js';
-import { directBeats, timeBeats } from './explainer.js';
 
 const exists = (f) => fs.access(f).then(() => true, () => false);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -41,8 +39,7 @@ export function styleFor(tpl, prev, format = 'short') {
     transition: pick(tpl.transitions.filter((t) => !same || t !== prev?.transition).concat(tpl.transitions.length === 1 ? tpl.transitions : [])),
   };
 }
-export const pickStyle = (prev, format = 'short') => styleFor(TEMPLATES.cinematic, prev, format); // kept for the test scripts
-export const pickToonStyle = (prev) => styleFor(TEMPLATES.cartoon, prev, 'short');
+export const pickStyle = (prev, format = 'short') => styleFor(TEMPLATES.pro, prev, format);
 
 async function set(reel, patch) {
   Object.assign(reel, patch);
@@ -89,10 +86,8 @@ async function attachVisuals(scenes, script, style, id, usedIds, shloks, { signa
   const dir = gen(id);
   const motions = ['in', 'out', 'left', 'right', 'up'];
   const hasAI = imageProvidersAvailable(tpl.id).length > 0;
-  const toon = tpl.id === 'cartoon'; // cartoon: flat cartoon backgrounds; the other two templates: AI pictures of the story (NO random stock footage: it never matches the story)
-  const vectorOnly = toon && /^vector$/i.test(process.env.CARTOON_BACKGROUNDS || ''); // .env CARTOON_BACKGROUNDS=vector: no image AI at all, built-in vector backgrounds
   const allowStock = /^(1|on|yes|true)$/i.test(process.env.ALLOW_STOCK || ''); // .env ALLOW_STOCK=1: stock footage / own files fill scenes the AI could not paint (off by default)
-  const useRef = !toon && !/^off$/i.test(process.env.IMAGE_REFERENCE || ''); // the first picture with a character is the reference for all the others (same faces + costumes)
+  const useRef = !/^off$/i.test(process.env.IMAGE_REFERENCE || ''); // the first picture with a character is the reference for all the others (same faces + costumes)
   let ref = null;
   const mimeOf = (f) => (/\.png$/i.test(f) ? 'image/png' : 'image/jpeg');
   const fileOf = (sc) => { const m = /\/media\/(.+)$/.exec(sc.url || ''); return m ? path.join(config.paths.storage, decodeURIComponent(m[1])) : null; };
@@ -104,14 +99,10 @@ async function attachVisuals(scenes, script, style, id, usedIds, shloks, { signa
     const line = script.lines[sc.line] || {};
     const need = sc.end - sc.start + OVERLAP + 0.4;
     let v = null;
-    if (hasAI && !vectorOnly) {
-      let scene;
-      if (toon) scene = applyBible(sc.prompt || line.scene || line.image || 'a bright colourful temple courtyard under a warm sky', script.deity);
-      else {
-        scene = sc.prompt || line.image || String(line.show || '').replace(/\*/g, '') || 'a dramatic cinematic scene from the story';
-        if (sc.look) scene += `. Characters (must look exactly like this in every picture): ${sc.look}`;
-        if (sc.world) scene += `. Overall look: ${sc.world}`;
-      }
+    if (hasAI) {
+      let scene = sc.prompt || line.image || String(line.show || '').replace(/\*/g, '') || 'a clean realistic scene that matches the narration';
+      if (sc.look) scene += `. Characters (must look exactly like this in every picture): ${sc.look}`;
+      if (sc.world) scene += `. Overall look: ${sc.world}`;
       if (sc.part) scene += `, ${VARIANTS[(sc.part - 1) % VARIANTS.length]}`;
       const r = await generateImage(buildPrompt(art, scene), path.join(dir, `scene${i}`), { template: tpl.id, ref: useRef && ref ? ref : null });
       if (r) {
@@ -119,14 +110,13 @@ async function attachVisuals(scenes, script, style, id, usedIds, shloks, { signa
         if (useRef && !ref && (sc.chars?.length || !scenes.some((s) => s.chars?.length))) { try { ref = { buf: await fs.readFile(r.file), mime: mimeOf(r.file) }; } catch { /* no reference then */ } }
       }
     }
-    if (!v && !toon && allowStock) {
+    if (!v && allowStock) {
       const s = await findStock(line.visual, { minDur: need, usedIds });
       if (s) v = { type: s.type, url: s.url, vid: s.id, duration: s.duration };
       if (!v) v = await findLocal('image', usedIds);
     }
     sc.type = v?.type || 'none';
     sc.reused = undefined;
-    sc.bg = toon && sc.type === 'none' ? pickBackdrop(sc.prompt || line.scene || line.image, i) : undefined; // no AI picture (limit / error): a built-in cartoon background instead of a blank one
     sc.url = v?.url || '';
     sc.vid = v?.vid || null;
     sc.trim = v?.type === 'video' ? +Math.max(0, Math.random() * Math.max(0, (v.duration || 0) - need - 0.2)).toFixed(1) : 0;
@@ -145,15 +135,15 @@ async function attachVisuals(scenes, script, style, id, usedIds, shloks, { signa
   if (anchor >= 0) await one(scenes[anchor], anchor);
   await mapLimit(todo.filter((i) => i !== anchor), config.images.concurrency, (i) => one(scenes[i], i));
   // scenes that failed (rate limit / busy): one more round after a short rest
-  let failed = todo.filter((i) => !toon && !isDone(scenes[i]));
-  if (failed.length && hasAI && !vectorOnly && !signal?.aborted) {
+  let failed = todo.filter((i) => !isDone(scenes[i]));
+  if (failed.length && hasAI && !signal?.aborted) {
     log(`visuals: ${failed.length} scene(s) fail hue, 6 sec baad dobara koshish`);
     await new Promise((r) => setTimeout(r, 6000));
     await mapLimit(failed, Math.min(2, config.images.concurrency), (i) => one(scenes[i], i));
   }
   stopIf(signal);
   // still nothing for a scene: the nearest finished picture is shown again (different camera move) instead of a blank screen or a random stock clip
-  failed = scenes.map((sc, i) => i).filter((i) => !toon && !isDone(scenes[i]));
+  failed = scenes.map((sc, i) => i).filter((i) => !isDone(scenes[i]));
   if (failed.length) {
     log(`WARNING: ${failed.length} scene(s) ki image nahi bani - pichli image dobara dikhayi gayi. Image keys / limit check karo (IMAGE_PROVIDERS=gemini,... recommended).`);
     for (const i of failed) {
@@ -198,19 +188,10 @@ export async function prepareReel(id, { signal } = {}) {
     stopIf(signal);
     const script = { ...reel.script, format };
     const fmtDef = formatById(script.formatId);
-    // THE template: Settings -> Video template (cinematic | anime | cartoon). It always wins, whatever kind of script was written earlier.
+    // THE template: Settings -> Video template ('pro'). It always wins, whatever kind of script was written earlier.
     const st0 = await getSettings();
     let tpl = templateById(work.style?.template || reel.style?.template || st0.visualTemplate);
-    if (format === 'long' && tpl.id === 'explainer') tpl = TEMPLATES.cinematic; // the vector explainer is drawn for 9:16 only; long videos keep the film look
-    const toon = format === 'short' && tpl.id === 'cartoon';
-    const explainer = format === 'short' && tpl.id === 'explainer';
     log(`template: ${tpl.id}`);
-    if (toon) { // cartoon reel: captions in Devanagari (or Roman) as chosen in Settings
-      const cap = st0.captionScript === 'roman' ? 'roman' : 'devanagari';
-      finishCartoonScript(script, fmtDef); // own / edited scripts may lack poses, item numbers or sticker tags
-      script.capScript = cap;
-      await set(reel, { script });
-    }
     // tag every video (pillar + hook style), so we can later see which kind of video works
     if (format === 'short' && ((script.pillar && script.pillar !== reel.pillar) || (script.hookStyle && script.hookStyle !== reel.hookStyle))) await set(reel, { pillar: script.pillar || reel.pillar || '', hookStyle: script.hookStyle || reel.hookStyle || '' });
     // creators write Hinglish only; the narrator gets Hindi-in-Devanagari + English-in-Latin (much more natural for TTS)
@@ -225,7 +206,7 @@ export async function prepareReel(id, { signal } = {}) {
       await set(reel, { status: 'voice', progress: Math.max(reel.progress || 0, 18) });
       await fs.rm(audioDir(id), { recursive: true, force: true });
       log('voice...');
-      voice = await buildVoice(script, audioDir(id), { signal, voice: toon ? { style: fmtDef?.voice?.style || '', pace: fmtDef?.voice?.pace || 0 } : {} });
+      voice = await buildVoice(script, audioDir(id), { signal, voice: { style: fmtDef?.voice?.style || '', pace: fmtDef?.voice?.pace || 0 } });
       await Reel.updateOne({ _id: id }, { $set: { 'work.voice': voice } });
       log(`voice ok via ${voice.provider}${voice.chanted ? ' + chants' : ''}, ${voice.durationSec}s (${script.formatId || 'classic'}${script.verseId ? '' : ', no shlok'})`);
     }
@@ -241,19 +222,9 @@ export async function prepareReel(id, { signal } = {}) {
       await Reel.updateOne({ _id: id }, { $set: { 'work.style': style } });
     }
     let scenes = [];
-    let exScenes = null;
-    if (explainer) { // vector scenes drawn by Remotion: the director picks background / characters / props / caption per line, timed to the voice
-      let beats = script.explainer?.beats;
-      if (!Array.isArray(beats) || beats.length !== script.lines.length) {
-        beats = await directBeats(script.lines.map((l) => l.speak || l.show), { title: script.hookText, log });
-        script.explainer = { beats };
-        await set(reel, { script });
-      }
-      exScenes = timeBeats(beats, voice.lines, voice.durationSec);
-      log(`visuals: ${exScenes.length} vector scenes (explainer)`);
-    } else {
+    {
       const usedIds = new Set((await Reel.find({ _id: { $ne: id } }).sort({ createdAt: -1 }).limit(12).select('visualIds')).flatMap((r) => r.visualIds || []));
-      scenes = Array.isArray(work.scenes) && work.scenes.length ? work.scenes : planScenes(voice.lines, voice.durationSec, format, format === 'short' ? tpl.scene : undefined); // scene length comes from the template (cartoon is FASTEST: a new picture every ~2 s)
+      scenes = Array.isArray(work.scenes) && work.scenes.length ? work.scenes : planScenes(voice.lines, voice.durationSec, format, format === 'short' ? tpl.scene : undefined); // scene length comes from the template (pro: a new picture every 3-5 s)
       if (!work.scenes?.length) { await storyboard(scenes, script, { log, template: tpl.id }); await Reel.updateOne({ _id: id }, { $set: { 'work.scenes': scenes } }); } // prompts saved: a resume does not ask again
       for (const sc of scenes) if (sc.type && sc.type !== 'none' && !(await sceneFileOk(sc))) { sc.type = undefined; sc.url = ''; }
       const resumedScenes = scenes.filter((s) => s.type && s.type !== 'none').length;
@@ -273,34 +244,27 @@ export async function prepareReel(id, { signal } = {}) {
     const music = await makeMusic(voice.durationSec, audioDir(id), [{ t: 0.1, kind: 'bowl' }, ...voice.shloks.map((s) => ({ t: s.from, kind: 'swell' }))], seed);
 
     const audioUrl = (f) => `${config.baseUrl}/media/audio/${id}/${path.basename(f)}`;
-    let sfx = [];
-    if (toon) { // pose / number sticker / badge / side for every scene + tiny sound effects
-      planToonOverlays(scenes, script);
-      const files = await makeSfx(audioDir(id));
-      sfx = planSfx(scenes, voice.durationSec).map((e) => ({ url: audioUrl(files[e.name]), at: e.at, volume: e.volume }));
-    }
     const project = {
       format,
       durationSec: voice.durationSec,
       style,
       accent: '', textColor: '',
-      layout: { ...DEFAULT_LAYOUT[format], ...(format === 'short' && !toon ? { capY: pick([0.54, 0.59, 0.62]) } : {}), ...(format === 'short' ? VARIANT_LAYOUT[style.variant] || {} : {}), ...(format === 'short' ? tpl.layout : {}) },
+      layout: { ...DEFAULT_LAYOUT[format], ...(format === 'short' ? VARIANT_LAYOUT[style.variant] || {} : {}), ...tpl.layout }, // pro template: no hook text, no CTA, small bottom captions
       hook: script.hookText,
       lines: voice.lines,
       audio: voice.audio.map((a) => ({ url: audioUrl(a.file), start: a.start, duration: a.duration, rate: a.rate })),
       scenes,
       shloks: voice.shloks.map((w) => ({ sanskrit: verseById(w.verseId).sanskrit, reference: verseById(w.verseId).ref, from: w.from, to: w.to })),
-      chapters: format === 'long' ? (script.sections || []).map((s) => ({ at: Math.max(0, +(voice.lines[s.startLine].start - 0.3).toFixed(2)), title: s.title })) : [],
-      cta: script.cta,
+      chapters: [], // no chapter cards on the screen (the YouTube chapter list is saved on the reel below)
+      cta: '', // no CTA on the video
       musicUrl: music ? (music.generated ? audioUrl(music.file) : music.url) : null,
-      musicVolume: toon || explainer ? Math.min(config.music.volume, 0.14) : config.music.volume,
-      ...(explainer ? { explainer: { scenes: exScenes, subtitles: !!st0.explainerSubtitles } } : {}),
-      ...(toon ? { sfx, mascot: { urls: await mascotUrls() }, toon: { items: script.items || 0, tagWord: fmtDef?.tagWord || '', mascot: script.deity === 'shiva' ? 'never' : /^(always|never)$/i.test(process.env.CARTOON_MASCOT || '') ? process.env.CARTOON_MASCOT.toLowerCase() : 'fallback' } } : {}),
+      musicVolume: Math.min(config.music.volume, 0.14), // quiet background music: the voice stays clear
       musicOn: true,
       channel: config.channelName,
       seed,
     };
-    await set(reel, { status: 'render_wait', progress: 66, style, project, chapters: project.chapters, visualIds: scenes.map((s) => s.vid).filter(Boolean) });
+    const ytChapters = format === 'long' ? (script.sections || []).map((s) => ({ at: Math.max(0, +(voice.lines[s.startLine].start - 0.3).toFixed(2)), title: s.title })) : [];
+    await set(reel, { status: 'render_wait', progress: 66, style, project, chapters: ytChapters, visualIds: scenes.map((s) => s.vid).filter(Boolean) });
     return true;
   } catch (e) {
     if (e instanceof PausedError) {

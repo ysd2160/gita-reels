@@ -74,7 +74,7 @@ export function validateScript(s) {
     .filter((l) => l.show || l.speak);
   if (lines.length < 5 || lines.length > 60) throw new Error(`lines count invalid: ${lines.length}`);
   // shlok is switched off: whatever the AI sends, no verse is ever attached (videos are stories only)
-  const fmt = formatById(s.format_id ?? s.formatId) || formatById('modern_story');
+  const fmt = formatById(s.format_id ?? s.formatId) || formatById('simple');
   const tags = s.hashtags || [];
   const grounding = s.grounding_id ?? s.groundingId;
   return {
@@ -476,7 +476,7 @@ For each reel return:
 - "date": "YYYY-MM-DD" ONLY if the document gives an explicit calendar date, else null.
 - "kind": "long" if the plan marks this item as the long / 5 minute / lamba video, otherwise "short". (Normally each day has 3 shorts and at most 1 long.)
 - "topic": short topic/title in Hinglish or English (max 9 words).
-- "format_id": the best match of ${FORMATS.map((f) => `"${f.id}" (${f.label})`).join(', ')}; null if you cannot tell. Words like kahani/story/aaj ki kahani -> modern_story, Mahabharat/Karn/Arjun ki kahani -> epic_story, sawaal-jawab/Arjun-Krishna baat -> dialogue, twist/ant/palat -> twist_story, raaz/mystery/fact -> mystery. There is no shlok format: ignore shlok instructions.
+- "format_id": the best match of ${FORMATS.map((f) => `"${f.id}" (${f.label})`).join(', ')}; null if you cannot tell. There is no shlok format: ignore shlok instructions.
 - "notes": any angle, idea, hook or instruction the plan gives for this reel (one or two sentences, may be empty).
 - "script_text": the COMPLETE ready-to-speak script of this reel if the document contains one (copy it word for word), else null. Do not invent scripts.
 Do not invent reels that are not in the plan. If a day has several reels, return each as its own item with the same day.

@@ -230,10 +230,10 @@ export function ownScriptLocal(text, topic = '') {
   const lines = rows.length >= 5 ? rows.flatMap((r) => (r.split(/\s+/).length > 18 ? splitScript(r) : [r])) : splitScript(text);
   const title = String(topic || '').trim() || keywordOf(lines[0] || '');
   const s = validateScript({
-    format_id: 'modern_story',
+    format_id: 'simple',
     hook_text: title,
     lines: lines.map((t) => (DEVANAGARI.test(t) ? { speak: t, show: t } : { show: t })), // Devanagari: voice + subtitle are the same words (no AI transliteration needed)
-    cta: 'Follow karo aur share karo',
+    cta: '',
     caption: `${title}\n\n${lines[lines.length - 1] || ''}`.slice(0, 2000),
     hashtags: ['#sanatandharma', '#hindu', '#mythology', '#bhakti', '#hindustories', '#shorts'],
   });

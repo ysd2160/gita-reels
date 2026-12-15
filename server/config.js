@@ -60,19 +60,19 @@ export const config = {
     speed: num(env.VOICE_SPEED, 1.0), // playbackRate for gemini/elevenlabs/google/edge (sarvam uses native pace)
     gemini: {
       model: env.GEMINI_TTS_MODEL || 'gemini-3.1-flash-tts-preview',
-      voice: env.GEMINI_TTS_VOICE || 'Charon',
-      style: env.TTS_STYLE || 'Narrate the following in natural spoken Hinglish (Hindi with English words), like a calm, warm storyteller talking to one friend late at night. Sound human and emotional, not like an announcer or a robot: soft emphasis on key words, small natural pauses at commas and full stops, easy conversational pace',
+      voice: env.GEMINI_TTS_VOICE || 'Orus', // clear, firm, professional (was Charon)
+      style: env.TTS_STYLE || 'Narrate the following in clear, natural spoken Hinglish in a calm, confident, professional voice, like a polished documentary narrator. Steady medium pace, neutral warm tone, clean pronunciation, no dramatic acting, no whispering, short natural pauses at full stops',
       chantStyle: 'Chant this Sanskrit shloka slowly in a deep, resonant, devotional voice, with a gentle melodic cadence and a pause at the end of each line',
     },
     sarvam: {
       key: K.sarvam[0] || '',
       model: env.SARVAM_MODEL || 'bulbul:v3',
-      speaker: env.SARVAM_SPEAKER || 'shubh',
+      speaker: env.SARVAM_SPEAKER || 'aditya',
       chantSpeaker: env.SARVAM_CHANT_SPEAKER || '',
-      pace: num(env.SARVAM_PACE, 1.05),
+      pace: num(env.SARVAM_PACE, 1.0),
     },
     elevenlabs: { key: K.elevenlabs[0] || '', voiceId: env.ELEVENLABS_VOICE_ID || '', model: env.ELEVENLABS_MODEL || 'eleven_multilingual_v2' },
-    google: { key: K.google[0] || '', voice: env.GOOGLE_TTS_VOICE || 'hi-IN-Chirp3-HD-Charon' },
+    google: { key: K.google[0] || '', voice: env.GOOGLE_TTS_VOICE || 'hi-IN-Chirp3-HD-Orus' },
     edge: {
       python: env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3'),
       voice: env.EDGE_VOICE || 'hi-IN-MadhurNeural',
