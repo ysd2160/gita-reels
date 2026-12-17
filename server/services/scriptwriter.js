@@ -21,10 +21,10 @@ export const BANNED_HI = [
 export const HEAVY_HI = ['चिंतन', 'व्याकुल', 'मनःस्थिति', 'अत्यंत', 'प्रयत्न', 'इत्यादि', 'परंतु', 'किंतु', 'अतः', 'निरंतर', 'आत्मविश्वास', 'दूरभाष', 'पुनः', 'रात्रि'];
 
 const IMAGE_MOOD = {
-  modern_story: 'cinematic scenes of modern Indian life told as a story: night city, rain on a window, a phone glowing in the dark, a desk lamp, an empty road, train platform; the named main character clearly visible with a real face and emotion in most pictures; keep the same main colours across the story',
-  epic_story: 'painterly cinematic scenes of the story, ancient India, warm firelight or dusk, the named characters of the story clearly visible (face, costume, ornaments), chariots, banners, battlefield dust',
+  modern_story: 'cartoon scenes of modern Indian life told as a story: night city, rain on a window, a phone glowing in the dark, a desk lamp, an empty road, train platform; the named main character clearly visible with a real face and emotion in most pictures; keep the same main colours across the story',
+  epic_story: 'vector cartoon scenes of the story, ancient India, warm firelight or dusk, the named characters of the story clearly visible (face, costume, ornaments), chariots, banners, battlefield dust',
   dialogue: 'Arjun and Krishna clearly visible in the chariot on a vast battlefield at dusk, then modern symbolic scenes for the modern doubts',
-  twist_story: 'cinematic story scenes with a quiet mood, then one striking image for the twist (an opening door, light through a crack, a clock stopping); characters clearly visible',
+  twist_story: 'cartoon story scenes with a quiet mood, then one striking image for the twist (an opening door, light through a crack, a clock stopping); characters clearly visible',
   mystery: 'dark moody symbolic visuals: old manuscripts, temple stone, mist, lamps, stars, battlefield dust; a sense of secret',
 };
 
@@ -198,7 +198,7 @@ function normalize(raw, spec) {
   s.targetSec = spec.plan.sec;
   s.pillar = spec.pillar?.id || pillarById(raw.pillar)?.id || '';
   s.hookStyle = spec.hookStyle.id; // the style we asked for, so the tag is always right
-  s.lines.forEach((l) => { if (!l.visual) l.visual = spec.topic; if (!l.image) l.image = `${l.visual}, cinematic, moody lighting`; });
+  s.lines.forEach((l) => { if (!l.visual) l.visual = spec.topic; if (!l.image) l.image = `${l.visual}, flat vector cartoon, vibrant colours`; });
   return s;
 }
 

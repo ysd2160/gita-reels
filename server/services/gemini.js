@@ -242,7 +242,7 @@ Return JSON ONLY: { "format_id": "modern_story", "verse_id": null, "hook_text": 
     const raw = await callGemini({ contents: asContents(prompt), temperature: 0.3 });
     raw.lines = (raw.lines || []).map((l) => ({ ...l, ...ownLine(l), text: undefined }));
     const s = validateScript(raw);
-    s.lines.forEach((l) => { if (!l.visual) l.visual = topic || 'sunrise mountain mist'; if (!l.image) l.image = `${l.visual}, cinematic, moody lighting`; });
+    s.lines.forEach((l) => { if (!l.visual) l.visual = topic || 'sunrise mountain mist'; if (!l.image) l.image = `${l.visual}, flat vector cartoon, vibrant colours`; });
     await ensureVoiceText(s).catch(() => {}); // fills the missing Roman caption / Devanagari voice text (retried when the video is made)
     return s;
   }
@@ -266,7 +266,7 @@ Return JSON ONLY: { "section_title": "max 5 words", "lines": [ { "text": "...", 
   parts.forEach((p) => {
     const ls = (p.lines || []).map((l) => ({ ...ownLine(l), speakOf: '', showOf: '', showAuto: '', image: String(l.image || '').trim(), visual: String(l.visual || '').trim() })).filter((l) => l.show || l.speak);
     const start = lines.length;
-    ls.forEach((l) => lines.push({ ...l, visual: l.visual || topic || 'sunrise mountain mist', image: l.image || `${l.visual || topic}, cinematic, moody lighting` }));
+    ls.forEach((l) => lines.push({ ...l, visual: l.visual || topic || 'sunrise mountain mist', image: l.image || `${l.visual || topic}, flat vector cartoon, vibrant colours` }));
     if (ls.length > 2) sections.push({ title: String(p.section_title || 'Part').slice(0, 40), startLine: start });
   });
   if (lines.length < 3) throw new Error('Long script mein kam se kam 3 line chahiye');
@@ -308,7 +308,7 @@ Always answer with JSON ONLY:
     try {
       updatedScript = validateScript(out.updated_script);
       await ensureVoiceText(updatedScript).catch(() => {});
-      updatedScript.lines.forEach((l) => { if (!l.visual) l.visual = reel?.topic || 'sunrise mountain mist'; if (!l.image) l.image = `${l.visual}, cinematic, moody lighting`; });
+      updatedScript.lines.forEach((l) => { if (!l.visual) l.visual = reel?.topic || 'sunrise mountain mist'; if (!l.image) l.image = `${l.visual}, flat vector cartoon, vibrant colours`; });
     } catch (e) { out.reply = `${out.reply || ''}\n\n(Script update valid nahi tha: ${e.message})`; }
   }
   let newScript = null;
@@ -316,7 +316,7 @@ Always answer with JSON ONLY:
     try {
       newScript = validateScript(out.new_script);
       await ensureVoiceText(newScript).catch(() => {});
-      newScript.lines.forEach((l) => { if (!l.visual) l.visual = 'sunrise mountain mist'; if (!l.image) l.image = `${l.visual}, cinematic, moody lighting`; });
+      newScript.lines.forEach((l) => { if (!l.visual) l.visual = 'sunrise mountain mist'; if (!l.image) l.image = `${l.visual}, flat vector cartoon, vibrant colours`; });
     } catch (e) { out.reply = `${out.reply || ''}\n\n(Naya script valid nahi tha: ${e.message})`; }
   }
   return { reply: String(out.reply || ''), updatedScript, newScript, topics: Array.isArray(out.topics) ? out.topics.map(String).slice(0, 20) : [] };
@@ -385,7 +385,7 @@ Return JSON ONLY: { "title": "curiosity-driven YouTube title, max 70 chars, Hing
   const lines = [], shloks = [], sections = [];
   parts.forEach((p, k) => {
     const start = lines.length;
-    p.lines.forEach((l) => lines.push({ ...l, image: l.image || `${l.visual || topic}, cinematic, moody lighting`, visual: l.visual || topic }));
+    p.lines.forEach((l) => lines.push({ ...l, image: l.image || `${l.visual || topic}, flat vector cartoon, vibrant colours`, visual: l.visual || topic }));
     if (jobs[k].kind === 'body') {
       sections.push({ title: outline.sections[jobs[k].idx - 1].title, startLine: start });
     }

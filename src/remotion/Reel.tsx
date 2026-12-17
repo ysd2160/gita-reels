@@ -3,11 +3,11 @@ import {
   AbsoluteFill, Audio, Easing, Img, OffthreadVideo, Sequence, interpolate, spring, useCurrentFrame, useVideoConfig,
 } from 'remotion';
 import { Background } from './Background';
-import { devanagari, poppins } from './fonts';
+import { anton, devanagari, poppins } from './fonts';
 import { TEMPLATES, Palette } from './templates';
 
-// THE ONE TEMPLATE ("illustrated"): full-screen painterly pictures with a slow cinematic camera, soft cross-fades,
-// the narration and ONE normal caption (current word highlighted). No hook text, no CTA card, no shlok card, no progress bar, no grain, no dust.
+// THE ONE TEMPLATE ("explainer"): full-screen flat vector cartoon pictures with a gentle camera push, soft cross-fades,
+// the narration and ONE normal caption at the bottom (1-3 words at a time, the spoken word in yellow). No hook text, no CTA card, no shlok card, no progress bar, no grain, no dust.
 
 export type Word = { text: string; emph: boolean; start: number; end: number };
 export type Line = { start: number; end: number; words: Word[] };
@@ -20,7 +20,7 @@ export type Chapter = { at: number; title: string };
 export type StyleProps = {
   artStyle?: string;
   templateId: string;
-  captionStyle: 'clean' | 'pop' | 'box' | 'glow' | 'strip';
+  captionStyle: 'word' | 'clean' | 'pop' | 'box' | 'glow' | 'strip';
   shlokStyle: 'card' | 'minimal' | 'band';
   hookStyle: 'big' | 'band';
   transition: 'fade' | 'zoom' | 'slide' | 'flash';
@@ -83,9 +83,9 @@ const SceneLayer: React.FC<{ scene: Scene; transition: StyleProps['transition'];
   const isImg = scene.type === 'image';
 
   // base zoom hides every edge; a gentle push / pull and a slow pan. No wobble, no punch: calm and professional.
-  const base = isImg ? (isLong ? 1.05 : 1.08) : 1.04;
-  const kb = isImg ? (isLong ? 0.08 : 0.12) : 0.06;
-  const pan = isImg ? (isLong ? 16 : 28) : 14;
+  const base = isImg ? 1.04 : 1.04;
+  const kb = isImg ? 0.07 : 0.06; // flat cartoon art: a gentle push only
+  const pan = isImg ? 10 : 14;
   const dir = scene.motion;
   const scale = base + (dir === 'out' ? kb * (1 - e) : kb * e);
   let tx = 0;
@@ -129,15 +129,10 @@ const Scenes: React.FC<{ scenes: Scene[]; transition: StyleProps['transition'] }
   );
 };
 
-// soft shade only where the caption sits + a light vignette (no flat darkening: the paintings keep their colours)
+// a light shade where the caption sits (the bright cartoon colours stay untouched everywhere else)
 const Shade: React.FC<{ capY: number }> = ({ capY }) => {
   const top = capY < 0.5;
-  return (
-    <>
-      <AbsoluteFill style={{ background: top ? 'linear-gradient(180deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0.18) 22%, rgba(0,0,0,0) 38%)' : 'linear-gradient(0deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.2) 20%, rgba(0,0,0,0) 36%)' }} />
-      <AbsoluteFill style={{ background: 'radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 62%, rgba(0,0,0,0.38) 100%)' }} />
-    </>
-  );
+  return <AbsoluteFill style={{ background: top ? 'linear-gradient(180deg, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0) 30%)' : 'linear-gradient(0deg, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.12) 24%, rgba(0,0,0,0) 40%)' }} />;
 };
 
 // positions a block by its centre line
@@ -146,12 +141,12 @@ const At: React.FC<{ y: number; children: React.ReactNode; pad?: number }> = ({ 
   return <div style={{ position: 'absolute', left: pad, right: pad, top: y * h, transform: 'translateY(-50%)' }}>{children}</div>;
 };
 
-// ------------------------------------------------------------------ the normal caption: a short phrase, the spoken word in yellow
+// ------------------------------------------------------------------ the normal caption: 1-3 words at a time, white with a black outline, the spoken word in yellow
 const Captions: React.FC<{ lines: Line[]; palette: Palette; y: number; size: number }> = ({ lines, palette, y, size }) => {
   const frame = useCurrentFrame();
   const { fps, isLong, u, fs } = useDims();
   const t = frame / fps;
-  const per = isLong ? 7 : 4;
+  const per = isLong ? 6 : 3;
 
   const chunks = useMemo(() => {
     const out: { words: Word[]; start: number; end: number }[] = [];
@@ -167,21 +162,25 @@ const Captions: React.FC<{ lines: Line[]; palette: Palette; y: number; size: num
 
   const chunk = chunks.find((c) => t >= c.start && t < c.end);
   if (!chunk) return null;
-  const fade = interpolate(frame, [Math.round(chunk.start * fps), Math.round(chunk.start * fps) + 5], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-  const base = 66 * u * fs * size;
+  const f0 = Math.round(chunk.start * fps);
+  const pop = spring({ frame: frame - f0, fps, config: { damping: 14, stiffness: 220 }, durationInFrames: 10 });
+  const base = 92 * u * fs * size;
+  const stroke = Math.max(5, base * 0.09);
 
   return (
-    <At y={y} pad={isLong ? 220 : 70}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${4 * u}px ${16 * u * fs}px`, opacity: fade, transform: `translateY(${(1 - fade) * 8}px)` }}>
+    <At y={y} pad={isLong ? 200 : 50}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `0 ${18 * u * fs}px`, transform: `scale(${0.88 + 0.12 * pop})`, opacity: Math.min(1, pop * 1.6) }}>
         {chunk.words.map((w, i) => {
           const active = t >= w.start && t < w.end;
+          const latin = /[A-Za-z]/.test(w.text);
           return (
             <span
               key={i}
               style={{
-                fontFamily: `${devanagari}, ${poppins}`, fontWeight: 700, fontSize: base, lineHeight: 1.3, letterSpacing: 0.5,
+                fontFamily: latin ? `${anton}, ${poppins}` : `${devanagari}, ${poppins}`, fontWeight: latin ? 400 : 800, fontSize: latin ? base : base * 0.78, lineHeight: 1.25, letterSpacing: latin ? 1.5 : 0.5,
                 color: active || w.emph ? palette.accent : palette.text,
-                textShadow: '0 3px 14px rgba(0,0,0,0.85), 0 0 4px rgba(0,0,0,0.9)',
+                WebkitTextStroke: `${stroke}px #000`, paintOrder: 'stroke fill',
+                textShadow: '0 6px 14px rgba(0,0,0,0.55)',
               }}
             >
               {w.text}
