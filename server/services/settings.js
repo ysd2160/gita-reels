@@ -11,7 +11,7 @@ export const DEFAULTS = {
   longMinutes: 5, // length of the long video: 5 | 7 | 10 minutes (= number of chapters)
   planDays: 7,
   reelLength: 'auto', // auto | 30 | 45 | 60 | 90 | 120 (seconds) - target length of every short
-  captionScript: 'roman', // captions in Roman Hinglish (roman, like the reference) or Devanagari (devanagari)
+  captionScript: 'devanagari', // captions in Devanagari (like the reference) or Roman Hinglish (roman)
   shlokPercent: 0, // shlok is switched off: every video is a story
   prewriteScripts: true, // write today's scripts in advance so the Home page shows them
   keepHours: 24, // all files (images, audio, video) of a reel are deleted this many hours after generation

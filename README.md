@@ -2,8 +2,8 @@
 
 Plan -> script -> natural voice + shloka chant -> AI images animated -> music -> render -> **edit in the dashboard** -> approve -> **auto-upload** (YouTube + Instagram).
 
-## The ONE video template: "explainer" (flat vector cartoon mythology reel)
-Sirf ek hi template hai, har video isi se banti hai. Script -> naya voice (fast) -> har line ke liye Cloudflare FLUX.2 se flat vector cartoon picture (script ke characters, pehli picture reference banti hai taaki same design rahe) -> halka camera push + soft fade -> **neeche word-by-word caption** (1-3 words, bolta word yellow). Hook text, CTA, shlok card, progress bar nahi dikhte.
+## The ONE video template: "explainer" (golden devotional vector storybook reel)
+Sirf ek hi template hai, har video isi se banti hai. Script -> naya voice (fast) -> har line ke liye Cloudflare FLUX.2 se flat vector picture (script ke characters, pehli picture reference banti hai taaki same design rahe) -> halka camera push + soft fade. Upar: chhota tag + gold title/sub-title har section ke liye (director likhta hai), girti pankhudiyan. Neeche: dark rounded box mein bola gaya sentence (key words gold). Hook text, CTA, shlok card, progress bar nahi.
 Voice / speed `.env` mein: `GEMINI_TTS_VOICE`, `VOICE_SPEED`, `SARVAM_SPEAKER`, `SARVAM_PACE`. Images: `CLOUDFLARE_IMAGE_MODEL`, `CLOUDFLARE_STEPS`.
 
 ## Multi-user

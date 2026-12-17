@@ -359,6 +359,9 @@ function App() {
               <h4>Captions</h4>
               <Toggle v={L.showCaptions} on={(b) => upLayout({ showCaptions: b })} label="Show captions" />
               <Row label="Size"><Slider v={L.capSize} on={(n) => upLayout({ capSize: n })} min={0.5} max={1.6} /></Row>
+              <h4>Section titles + petals</h4>
+              <Toggle v={L.showHeadings !== false} on={(b) => upLayout({ showHeadings: b })} label="Show title / sub-title / tag (set per scene)" />
+              <Toggle v={L.showDust} on={(b) => upLayout({ showDust: b })} label="Falling petals" />
               <h4>Channel watermark</h4>
               <Row label="Text"><input value={p.channel} onChange={(e) => up({ channel: e.target.value })} placeholder="@yourchannel" /></Row>
             </>)}
@@ -367,6 +370,10 @@ function App() {
               <div className="row"><button className="btn sm" onClick={splitScene}>✂ Split at playhead (S)</button><button className="btn sm" onClick={mergeNext} disabled={si >= p.scenes.length - 1}>Merge with next</button></div>
               <h4>Scene {si + 1} / {p.scenes.length} · {fmtMs(scene.start)} – {fmtMs(scene.end)} · {(scene.end - scene.start).toFixed(1)}s</h4>
               <div className="thumb">{scene.type === 'image' ? <img src={scene.url} /> : scene.type === 'video' ? <video src={scene.url} muted controls /> : <div className="none">No visual</div>}</div>
+              <h4>Section heading (shown from this scene until the next heading)</h4>
+              <Row label="Title (gold)"><input value={scene.title || ''} onChange={(e) => upScene(si, { title: e.target.value })} placeholder="e.g. त्रेता युग (empty = no new heading)" /></Row>
+              <Row label="Sub-title (white)"><input value={scene.sub || ''} onChange={(e) => upScene(si, { sub: e.target.value })} /></Row>
+              <Row label="Tag (small, top left)"><input value={scene.tag || ''} onChange={(e) => upScene(si, { tag: e.target.value })} /></Row>
 
               <div className="flow">
                 <h4 style={{ marginTop: 0, color: 'var(--accent)' }}>Google Flow prompt</h4>

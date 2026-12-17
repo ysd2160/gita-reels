@@ -17,6 +17,9 @@ function sceneText(script, s) {
   return script.lines.slice(a, b + 1).map(lineText).join(' / ');
 }
 
+const HEADING_RULES = `7. SECTION HEADINGS (drawn on the video by the editor, NOT inside the picture): scene 0 and every time the story moves to a new place, time, person or topic (every 3-6 pictures, never twice within 3 pictures) add "title" = 1-4 words in DEVANAGARI naming that section (like "त्रेता युग", "शिव धनुष भंग!", "स्वामी श्री हरिदास जी") and "sub" = 2-6 words in DEVANAGARI (like "जनकपुर की पावन सभा"), and "tag" = a small breadcrumb in DEVANAGARI "<the video's main subject, max 3 words> | <this section>" (max 8 words). Scenes that do not start a new section: leave title, sub and tag as empty strings. The title is a label, never a copy of the narrator's sentence.
+`;
+
 function directorPrompt({ tpl, script, scenes, from, to, bible }) {
   const story = script.lines.map((l, i) => `${i + 1}. ${lineText(l)}`).join('\n');
   const list = scenes.slice(from, to).map((s, k) => `${from + k}. [${(s.end - s.start).toFixed(1)}s]${s.part ? ' (continues the same sentence as the previous picture: show the NEXT moment of it)' : ''} narrator says: "${sceneText(script, s)}"`).join('\n');
@@ -38,8 +41,8 @@ RULES
 4. Keep ONE world / colour mood for the whole video, but give every picture a clearly different shot, angle and composition from its neighbours (wide, medium, close-up, low angle, over-the-shoulder, detail).
 5. "motion" = 8-14 words: what MOVES in this picture as a short video (character action + camera move). 
 6. "chars" = the names of the characters visible in the picture (empty list if none).
-${bible ? '' : 'Also return the "bible".'}
-Return JSON ONLY: { ${bible ? '' : '"bible": { "world": "colour mood, time of day, place style (max 30 words)", "characters": [ { "name": "Karna", "look": "age, face, hair, skin tone, costume, ornaments, signature detail (max 40 words)" } ] }, '}"scenes": [ { "i": ${from}, "chars": ["Karna"], "shot": "low-angle wide", "prompt": "...", "motion": "..." } ] } with exactly ${to - from} scene items (i = ${from} to ${to - 1}).`;
+${tpl.headings ? HEADING_RULES : ''}${bible ? '' : 'Also return the "bible".'}
+Return JSON ONLY: { ${bible ? '' : '"bible": { "world": "colour mood, time of day, place style (max 30 words)", "characters": [ { "name": "Karna", "look": "age, face, hair, skin tone, costume, ornaments, signature detail (max 40 words)" } ] }, '}"scenes": [ { "i": ${from}, "chars": ["Karna"], "shot": "low-angle wide", "prompt": "...", "motion": "..." ${tpl.headings ? ', "title": "", "sub": "", "tag": ""' : ''} } ] } with exactly ${to - from} scene items (i = ${from} to ${to - 1}).`;
 }
 
 function applyReply(scenes, arr, bible) {
@@ -55,6 +58,7 @@ function applyReply(scenes, arr, bible) {
     sc.world = clip(bible?.world, 200);
     sc.shot = clip(it.shot, 40);
     sc.motionText = clip(it.motion, 140);
+    if (it.title) { sc.title = clip(it.title, 40); sc.sub = clip(it.sub, 60); sc.tag = clip(it.tag, 70); }
     n++;
   }
   return n;
